@@ -1,0 +1,65 @@
+// Fragment Alloy pour les instantanés MIRAGE (à fusionner dans /etc/alloy/config.alloy
+// sur le contrôleur). Trois collectes textfile, une par outil, vers la même cible
+// VictoriaMetrics. Si un composant prometheus.remote_write pointe déjà vers
+// VictoriaMetrics, remplacer « prometheus.remote_write.rcng.receiver » par son
+// receiver et supprimer le bloc remote_write ci-dessous.
+
+prometheus.exporter.unix "rcng_gen" {
+  set_collectors = ["textfile"]
+  textfile {
+    directory = "/srv/cluster/results/metrics-active/gen"
+  }
+}
+
+prometheus.exporter.unix "rcng_sort" {
+  set_collectors = ["textfile"]
+  textfile {
+    directory = "/srv/cluster/results/metrics-active/sort"
+  }
+}
+
+prometheus.exporter.unix "rcng_crack" {
+  set_collectors = ["textfile"]
+  textfile {
+    directory = "/srv/cluster/results/metrics-active/crack"
+  }
+}
+
+prometheus.scrape "rcng_gen" {
+  targets         = prometheus.exporter.unix.rcng_gen.targets
+  job_name        = "rtgen"
+  scrape_interval = "5s"
+  scrape_timeout  = "4s"
+  forward_to      = [prometheus.relabel.rcng.receiver]
+}
+
+prometheus.scrape "rcng_sort" {
+  targets         = prometheus.exporter.unix.rcng_sort.targets
+  job_name        = "rtsort"
+  scrape_interval = "5s"
+  scrape_timeout  = "4s"
+  forward_to      = [prometheus.relabel.rcng.receiver]
+}
+
+prometheus.scrape "rcng_crack" {
+  targets         = prometheus.exporter.unix.rcng_crack.targets
+  job_name        = "rcrack"
+  scrape_interval = "5s"
+  scrape_timeout  = "4s"
+  forward_to      = [prometheus.relabel.rcng.receiver]
+}
+
+prometheus.relabel "rcng" {
+  forward_to = [prometheus.remote_write.rcng.receiver]
+  rule {
+    source_labels = ["__name__", "algorithm"]
+    regex         = ".+;.+|node_textfile_scrape_error;|up;"
+    action        = "keep"
+  }
+}
+
+prometheus.remote_write "rcng" {
+  endpoint {
+    url = "http://127.0.0.1:8428/api/v1/write"
+  }
+}

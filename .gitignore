@@ -1,0 +1,9 @@
+scripts/
+.idea/
+*.iml
+target/
+.env
+*.log
+etl-workspace/
+# Données réelles du cluster (volumineuses) : jamais versionnées
+test-data/

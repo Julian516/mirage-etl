@@ -1,0 +1,161 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "links": [],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Cibles retrouvées (total)",
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+          "queryType": "sql",
+          "rawSql": "SELECT toUInt64(sum(targets_found)) AS value FROM mirage.campaign_aggregates",
+          "format": "table"
+        }
+      ],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "unit": "none" } }
+    },
+    {
+      "type": "stat",
+      "title": "Taux de réussite moyen",
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "id": 2,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+          "queryType": "sql",
+          "rawSql": "SELECT avg(targets_found_pct) AS value FROM mirage.campaign_aggregates",
+          "format": "table"
+        }
+      ],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 3 } }
+    },
+    {
+      "type": "stat",
+      "title": "Fausses alarmes (total)",
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "id": 3,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+          "queryType": "sql",
+          "rawSql": "SELECT toUInt64(sum(false_alarms)) AS value FROM mirage.campaign_aggregates",
+          "format": "table"
+        }
+      ],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "unit": "none" } }
+    },
+    {
+      "type": "stat",
+      "title": "Campagnes ingérées",
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "id": 4,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+          "queryType": "sql",
+          "rawSql": "SELECT toUInt64(count(DISTINCT campaign_id)) AS value FROM mirage.campaign_aggregates",
+          "format": "table"
+        }
+      ],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "unit": "none" } }
+    },
+    {
+      "type": "table",
+      "title": "Agrégats par campagne",
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "id": 5,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+          "queryType": "sql",
+          "rawSql": "SELECT campaign_id, workers, chain_length, targets_total, targets_found, targets_found_pct, false_alarms, round(crack_wall_seconds, 2) AS crack_wall_seconds FROM mirage.campaign_aggregates ORDER BY campaign_id",
+          "format": "table"
+        }
+      ],
+      "options": { "showHeader": true }
+    },
+    {
+      "type": "table",
+      "title": "Trouvés par worker (hors consolidation)",
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "id": 6,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+          "queryType": "sql",
+          "rawSql": "SELECT campaign_id, worker, count() AS rows, countIf(status = 'found') AS found, countIf(status = 'missing') AS missing FROM mirage.crack_results WHERE worker != 'merged' GROUP BY campaign_id, worker ORDER BY campaign_id, worker",
+          "format": "table"
+        }
+      ],
+      "options": { "showHeader": true }
+    },
+    {
+      "type": "table",
+      "title": "Exécutions des étapes",
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "id": 7,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+          "queryType": "sql",
+          "rawSql": "SELECT campaign_id, step, status, round(elapsed_seconds, 2) AS elapsed_seconds, started_utc FROM mirage.execution_records ORDER BY campaign_id, step",
+          "format": "table"
+        }
+      ],
+      "options": { "showHeader": true }
+    },
+    {
+      "type": "table",
+      "title": "Télémétrie des workers (wall seconds)",
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "id": 8,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "mirage-clickhouse" },
+          "queryType": "sql",
+          "rawSql": "SELECT campaign_id, worker, tool, round(wall_seconds, 2) AS wall_seconds, round(peak_rss_bytes / 1048576, 1) AS peak_rss_mib, round(throughput_ps, 1) AS throughput_ps FROM mirage.worker_metrics ORDER BY campaign_id, worker, tool",
+          "format": "table"
+        }
+      ],
+      "options": { "showHeader": true }
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["mirage", "clickhouse"],
+  "templating": { "list": [] },
+  "time": { "from": "now-30d", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "MIRAGE • Campagnes (ClickHouse)",
+  "uid": "mirage-campagnes",
+  "version": 1
+}

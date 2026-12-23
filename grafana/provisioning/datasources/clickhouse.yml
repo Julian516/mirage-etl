@@ -1,0 +1,17 @@
+apiVersion: 1
+
+datasources:
+  - name: mirage-clickhouse
+    uid: mirage-clickhouse
+    type: grafana-clickhouse-datasource
+    access: proxy
+    isDefault: true
+    editable: true
+    jsonData:
+      defaultDatabase: mirage
+      host: clickhouse
+      port: 8123
+      protocol: http
+      username: default
+    secureJsonData:
+      password: ""

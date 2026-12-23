@@ -1,0 +1,379 @@
+{
+  "apiVersion": "dashboard.grafana.app/v2",
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "mirage-rtsort"
+  },
+  "spec": {
+    "title": "MIRAGE • Tri rtsort",
+    "description": "Supervision des tris de tables depuis les instantanés Prometheus natifs de rtsort. Les mesures sont filtrées par campagne et job Slurm. Pour un bilan complet, sélectionner une période couvrant le début du job.",
+    "editable": true,
+    "cursorSync": "Tooltip",
+    "liveNow": false,
+    "preload": false,
+    "tags": ["mirage", "hpc", "rtsort"],
+    "links": [],
+    "annotations": [
+      {
+        "kind": "AnnotationQuery",
+        "spec": {
+          "builtIn": true,
+          "enable": true,
+          "hide": true,
+          "iconColor": "rgba(0, 211, 255, 1)",
+          "name": "Annotations & Alerts",
+          "query": {
+            "datasource": { "name": "-- Grafana --" },
+            "group": "grafana",
+            "kind": "DataQuery",
+            "spec": {},
+            "version": "v0"
+          }
+        }
+      }
+    ],
+    "timeSettings": {
+      "autoRefresh": "30s",
+      "autoRefreshIntervals": ["5s", "10s", "30s", "1m", "5m", "15m", "30m", "1h", "2h", "1d"],
+      "fiscalYearStartMonth": 0,
+      "from": "now-6h",
+      "to": "now",
+      "hideTimepicker": false,
+      "timezone": "browser"
+    },
+    "variables": [
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "name": "collecte",
+          "label": "Collecte",
+          "hide": "dontHide",
+          "refresh": "onTimeRangeChanged",
+          "sort": "alphabeticalAsc",
+          "current": { "text": "", "value": "" },
+          "options": [],
+          "regex": "",
+          "multi": false,
+          "includeAll": false,
+          "allowCustomValue": false,
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "prometheus",
+            "version": "v0",
+            "datasource": { "name": "mirage-metrics" },
+            "spec": { "qryType": 1, "label": "job", "metric": "mirage_records_input", "query": "label_values(mirage_records_input, job)", "refId": "StandardVariableQuery" }
+          }
+        }
+      },
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "name": "algo",
+          "label": "Algorithme",
+          "hide": "dontHide",
+          "refresh": "onTimeRangeChanged",
+          "sort": "alphabeticalAsc",
+          "current": { "text": "", "value": "" },
+          "options": [],
+          "regex": "",
+          "multi": false,
+          "includeAll": false,
+          "allowCustomValue": false,
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "prometheus",
+            "version": "v0",
+            "datasource": { "name": "mirage-metrics" },
+            "spec": { "qryType": 1, "label": "algorithm", "metric": "mirage_records_input{job=\"$collecte\"}", "query": "label_values(mirage_records_input{job=\"$collecte\"}, algorithm)", "refId": "StandardVariableQuery" }
+          }
+        }
+      },
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "name": "campagne",
+          "label": "Campagne",
+          "hide": "dontHide",
+          "refresh": "onTimeRangeChanged",
+          "sort": "naturalDesc",
+          "current": { "text": "", "value": "" },
+          "options": [],
+          "regex": "",
+          "multi": false,
+          "includeAll": false,
+          "allowCustomValue": false,
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "prometheus",
+            "version": "v0",
+            "datasource": { "name": "mirage-metrics" },
+            "spec": { "qryType": 1, "label": "campaign_id", "metric": "mirage_records_input{job=\"$collecte\",algorithm=\"$algo\"}", "query": "label_values(mirage_records_input{job=\"$collecte\",algorithm=\"$algo\"}, campaign_id)", "refId": "StandardVariableQuery" }
+          }
+        }
+      },
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "name": "slurm",
+          "label": "Job Slurm",
+          "hide": "dontHide",
+          "refresh": "onTimeRangeChanged",
+          "sort": "numericalDesc",
+          "current": { "text": "", "value": "" },
+          "options": [],
+          "regex": "",
+          "multi": false,
+          "includeAll": false,
+          "allowCustomValue": false,
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "prometheus",
+            "version": "v0",
+            "datasource": { "name": "mirage-metrics" },
+            "spec": { "qryType": 1, "label": "job_id", "metric": "mirage_records_input{job=\"$collecte\",algorithm=\"$algo\",campaign_id=\"$campagne\"}", "query": "label_values(mirage_records_input{job=\"$collecte\",algorithm=\"$algo\",campaign_id=\"$campagne\"}, job_id)", "refId": "StandardVariableQuery" }
+          }
+        }
+      },
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "name": "noeud",
+          "label": "Nœud • détail",
+          "hide": "dontHide",
+          "refresh": "onTimeRangeChanged",
+          "sort": "naturalAsc",
+          "current": { "text": "", "value": "" },
+          "options": [],
+          "regex": "",
+          "multi": false,
+          "includeAll": false,
+          "allowCustomValue": false,
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "prometheus",
+            "version": "v0",
+            "datasource": { "name": "mirage-metrics" },
+            "spec": { "qryType": 1, "label": "node", "metric": "mirage_records_input{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}", "query": "label_values(mirage_records_input{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}, node)", "refId": "StandardVariableQuery" }
+          }
+        }
+      }
+    ],
+    "elements": {
+      "panel-1": {
+        "kind": "Panel",
+        "spec": {
+          "id": 1,
+          "title": "Workers • état",
+          "description": "Actifs : rangs dont le dernier instantané indique un tri en cours et date de moins de 30 secondes. Terminés : rangs ayant publié un succès final.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {"kind":"PanelQuery","spec":{"refId":"A","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"sum(last_over_time(mirage_run_active{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]) * ((time() - last_over_time(mirage_snapshot_timestamp_seconds{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range])) < bool 30))","instant":true,"range":false,"legendFormat":"Actifs"}}}},
+                {"kind":"PanelQuery","spec":{"refId":"B","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"sum(last_over_time(mirage_run_success{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]))","instant":true,"range":false,"legendFormat":"Terminés avec succès"}}}}
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig", "group": "stat", "version": "13.3.2",
+            "spec": {
+              "fieldConfig": {"defaults":{"color":{"mode":"fixed","fixedColor":"blue"},"decimals":0,"min":0,"unit":"none"},"overrides":[]},
+              "options": {"colorMode":"value","graphMode":"none","justifyMode":"auto","orientation":"auto","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"textMode":"value_and_name","wideLayout":true}
+            }
+          }
+        }
+      },
+      "panel-2": {
+        "kind": "Panel",
+        "spec": {
+          "id": 2,
+          "title": "Débit de tri • cluster",
+          "description": "Enregistrements triés par seconde pour le job sélectionné, additionnés sur les rangs.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {"kind":"PanelQuery","spec":{"refId":"A","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"sum(rate(mirage_records_processed_total{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__rate_interval]))","instant":true,"range":false,"legendFormat":"Cluster"}}}}
+              ],
+              "queryOptions": {}, "transformations": []
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig", "group": "stat", "version": "13.3.2",
+            "spec": {
+              "fieldConfig": {"defaults":{"color":{"mode":"fixed","fixedColor":"blue"},"decimals":2,"min":0,"unit":"suffix: rec/s"},"overrides":[]},
+              "options": {"colorMode":"value","graphMode":"none","orientation":"auto","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"textMode":"auto","wideLayout":true}
+            }
+          }
+        }
+      },
+      "panel-3": {
+        "kind": "Panel",
+        "spec": {
+          "id": 3,
+          "title": "Temps restant • tri",
+          "description": "Pour chaque rang inachevé, les enregistrements restants sont divisés par son débit de tri. Le maximum donne l'ETA. L'estimation est suspendue si un rang observé est inachevé et que son débit est nul, son processus arrêté ou son instantané ancien.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A", "hidden": false,
+                    "query": {
+                      "kind": "DataQuery", "group": "prometheus", "version": "v0",
+                      "datasource": { "name": "mirage-metrics" },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "WITH (\n  restant = clamp_min(last_over_time(mirage_records_remaining{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]), 0),\n  a_faire = restant > 0,\n  vitesse = rate(mirage_records_processed_total{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__rate_interval]),\n  utilisable = (vitesse > 0) and (last_over_time(mirage_run_active{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]) == 1) and ((time() - last_over_time(mirage_snapshot_timestamp_seconds{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range])) < 30)\n)\n(max(a_faire / utilisable) unless (count(a_faire unless utilisable) > 0)) or (max(restant) == 0)",
+                        "instant": true, "range": false, "legendFormat": "ETA"
+                      }
+                    }
+                  }
+                }
+              ],
+              "queryOptions": {}, "transformations": []
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig", "group": "stat", "version": "13.3.2",
+            "spec": {
+              "fieldConfig": {"defaults":{"color":{"mode":"fixed","fixedColor":"blue"},"decimals":0,"min":0,"unit":"s","noValue":"En attente du débit"},"overrides":[]},
+              "options": {"colorMode":"value","graphMode":"none","orientation":"auto","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"textMode":"auto","wideLayout":true}
+            }
+          }
+        }
+      },
+      "panel-4": {
+        "kind": "Panel",
+        "spec": {
+          "id": 4,
+          "title": "Enregistrements par seconde • par nœud",
+          "description": "Débit de chaque processus rtsort, identifié par son nœud et son rang Slurm.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {"kind":"PanelQuery","spec":{"refId":"A","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"rate(mirage_records_processed_total{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__rate_interval])","instant":false,"range":true,"legendFormat":"{{node}} • rang {{rank}}"}}}}
+              ],
+              "queryOptions": {}, "transformations": []
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig", "group": "timeseries", "version": "13.3.2",
+            "spec": {
+              "fieldConfig": {"defaults":{"color":{"mode":"palette-classic"},"custom":{"drawStyle":"line","lineInterpolation":"linear","lineWidth":2,"fillOpacity":12,"showPoints":"auto","spanNulls":false,"stacking":{"mode":"none","group":"A"}},"decimals":2,"min":0,"unit":"suffix: rec/s"},"overrides":[]},
+              "options": {"legend":{"calcs":["lastNotNull"],"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}}
+            }
+          }
+        }
+      },
+      "panel-5": {
+        "kind": "Panel",
+        "spec": {
+          "id": 5,
+          "title": "Progression • cluster et workers",
+          "description": "Enregistrements restants par rapport au volume d'entrée. 100 % signifie que tous les enregistrements des rangs observés ont été traités (fusions comprises, puis publication).",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {"kind":"PanelQuery","spec":{"refId":"A","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"100 * (sum(last_over_time(mirage_records_input{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range])) - sum(last_over_time(mirage_records_remaining{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]))) / (sum(last_over_time(mirage_records_input{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range])) > 0)","instant":true,"range":false,"legendFormat":"Cluster"}}}},
+                {"kind":"PanelQuery","spec":{"refId":"B","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"100 * (last_over_time(mirage_records_input{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]) - last_over_time(mirage_records_remaining{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range])) / (last_over_time(mirage_records_input{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]) > 0)","instant":true,"range":false,"legendFormat":"{{node}} • rang {{rank}}"}}}}
+              ],
+              "queryOptions": {}, "transformations": []
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig", "group": "bargauge", "version": "13.3.2",
+            "spec": {
+              "fieldConfig": {"defaults":{"color":{"mode":"thresholds"},"decimals":1,"min":0,"max":100,"thresholds":{"mode":"absolute","steps":[{"color":"blue","value":0},{"color":"green","value":100}]},"unit":"percent"},"overrides":[]},
+              "options": {"colorMode":"value","displayMode":"gradient","minVizHeight":16,"maxVizHeight":300,"namePlacement":"auto","orientation":"auto","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showUnfilled":true,"sizing":"auto","valueMode":"color","legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":false}}
+            }
+          }
+        }
+      },
+      "panel-6": {
+        "kind": "Panel",
+        "spec": {
+          "id": 6,
+          "title": "Temps écoulé • par nœud",
+          "description": "Dernière durée d'exécution publiée par chaque processus rtsort pendant la période affichée.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {"kind":"PanelQuery","spec":{"refId":"A","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"last_over_time(mirage_elapsed_seconds{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range])","instant":true,"range":false,"legendFormat":"{{node}} • rang {{rank}}"}}}}
+              ],
+              "queryOptions": {}, "transformations": []
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig", "group": "stat", "version": "13.3.2",
+            "spec": {
+              "fieldConfig": {"defaults":{"color":{"mode":"fixed","fixedColor":"blue"},"decimals":1,"min":0,"unit":"s"},"overrides":[]},
+              "options": {"colorMode":"value","graphMode":"none","orientation":"auto","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"textMode":"value_and_name","wideLayout":true}
+            }
+          }
+        }
+      },
+      "panel-7": {
+        "kind": "Panel",
+        "spec": {
+          "id": 7,
+          "title": "Enregistrements • suivi du travail",
+          "description": "Volume d'entrée, enregistrements traités pendant l'invocation courante, repris depuis le checkpoint, publiés, et fusions restantes.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {"kind":"PanelQuery","spec":{"refId":"A","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"sum(last_over_time(mirage_records_input{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]))","instant":false,"range":true,"legendFormat":"Entrée"}}}},
+                {"kind":"PanelQuery","spec":{"refId":"B","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"sum(last_over_time(mirage_records_processed_total{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]))","instant":false,"range":true,"legendFormat":"Traitées"}}}},
+                {"kind":"PanelQuery","spec":{"refId":"C","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"sum(last_over_time(mirage_records_published_total{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]))","instant":false,"range":true,"legendFormat":"Publiées"}}}},
+                {"kind":"PanelQuery","spec":{"refId":"D","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"sum(last_over_time(mirage_records_resumed{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]))","instant":false,"range":true,"legendFormat":"Reprises"}}}},
+                {"kind":"PanelQuery","spec":{"refId":"E","hidden":false,"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"mirage-metrics"},"spec":{"editorMode":"code","expr":"sum(last_over_time(mirage_merge_runs_remaining{job=\"$collecte\",campaign_id=\"$campagne\",job_id=\"$slurm\"}[$__range]))","instant":false,"range":true,"legendFormat":"Fusions en attente"}}}}
+              ],
+              "queryOptions": {}, "transformations": []
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig", "group": "timeseries", "version": "13.3.2",
+            "spec": {
+              "fieldConfig": {"defaults":{"color":{"mode":"palette-classic"},"custom":{"drawStyle":"line","lineInterpolation":"linear","lineWidth":2,"fillOpacity":12,"showPoints":"auto","spanNulls":false,"stacking":{"mode":"none","group":"A"}},"decimals":0,"min":0,"unit":"short"},"overrides":[]},
+              "options": {"legend":{"calcs":["lastNotNull"],"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}}
+            }
+          }
+        }
+      }
+    },
+    "layout": {
+      "kind": "GridLayout",
+      "spec": {
+        "items": [
+          {"kind":"GridLayoutItem","spec":{"element":{"kind":"ElementReference","name":"panel-1"},"height":4,"width":8,"x":0,"y":0}},
+          {"kind":"GridLayoutItem","spec":{"element":{"kind":"ElementReference","name":"panel-2"},"height":4,"width":8,"x":8,"y":0}},
+          {"kind":"GridLayoutItem","spec":{"element":{"kind":"ElementReference","name":"panel-3"},"height":4,"width":8,"x":16,"y":0}},
+          {"kind":"GridLayoutItem","spec":{"element":{"kind":"ElementReference","name":"panel-4"},"height":9,"width":8,"x":0,"y":4}},
+          {"kind":"GridLayoutItem","spec":{"element":{"kind":"ElementReference","name":"panel-5"},"height":9,"width":8,"x":8,"y":4}},
+          {"kind":"GridLayoutItem","spec":{"element":{"kind":"ElementReference","name":"panel-6"},"height":9,"width":8,"x":16,"y":4}},
+          {"kind":"GridLayoutItem","spec":{"element":{"kind":"ElementReference","name":"panel-7"},"height":9,"width":8,"x":0,"y":13}}
+        ]
+      }
+    }
+  }
+}
