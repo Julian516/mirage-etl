@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResultsCsvReaderTest {
 
@@ -68,5 +69,20 @@ class ResultsCsvReaderTest {
         assertEquals(3, merged.rows());
         assertEquals(2, merged.found());
         assertEquals(1, merged.missing());
+    }
+
+    @Test
+    void fusionDesaligneeEstRefusee(@TempDir Path tempDir) throws Exception {
+        // reprise sur erreur : des fichiers de workers désalignés (un worker
+        // interrompu) ne doivent pas produire une consolidation fausse
+        Path a = tempDir.resolve("a.csv");
+        Path b = tempDir.resolve("b.csv");
+        Files.writeString(a, "row,status\n1,found\n2,missing\n");
+        Files.writeString(b, "row,status\n1,missing\n3,found\n");
+
+        java.io.IOException e = org.junit.jupiter.api.Assertions.assertThrows(
+                java.io.IOException.class,
+                () -> CrackResultsMerger.merge(List.of(a, b), tempDir.resolve("out.csv")));
+        assertTrue(e.getMessage().contains("désalignées"), e.getMessage());
     }
 }
