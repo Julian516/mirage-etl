@@ -1,6 +1,7 @@
 package fr.mirage.server.etl;
 
 import fr.mirage.common.io.JsonSupport;
+import fr.mirage.server.TestFixtures;
 import fr.mirage.server.config.MirageProperties;
 import fr.mirage.server.storage.CampaignRegistry;
 import fr.mirage.server.storage.ClickHouseStore;
@@ -33,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class EtlRoutesTest {
 
-    private static final String FIXTURE = "job-test_sha256_L5_M10_20261223T000000Z";
 
     private CamelContext context;
     private ProducerTemplate template;
@@ -44,7 +44,7 @@ class EtlRoutesTest {
     void setUp(@TempDir Path tempDir) throws Exception {
         resultsRoot = tempDir.resolve("results");
         workspace = tempDir.resolve("workspace");
-        writeFixture(resultsRoot.resolve(FIXTURE));
+        TestFixtures.writeMinimalCampaign(resultsRoot.resolve(TestFixtures.FIXTURE_ID));
 
         CampaignScanService scanService = new CampaignScanService(
                 new MirageProperties(resultsRoot, workspace, MirageProperties.Etl.DEFAULTS));
@@ -86,20 +86,20 @@ class EtlRoutesTest {
     @Test
     void etlCompletSurCampagneValide() {
         EtlRunResult result = template.requestBodyAndHeader(
-                EtlRoutes.DIRECT_ETL_RUN, FIXTURE,
-                ParseCampaignProcessor.HEADER_CAMPAIGN_ID, FIXTURE,
+                EtlRoutes.DIRECT_ETL_RUN, TestFixtures.FIXTURE_ID,
+                ParseCampaignProcessor.HEADER_CAMPAIGN_ID, TestFixtures.FIXTURE_ID,
                 EtlRunResult.class);
 
         assertTrue(result.success(), "message : " + result.message());
-        assertEquals(FIXTURE, result.campaignId());
+        assertEquals(TestFixtures.FIXTURE_ID, result.campaignId());
         assertEquals("rcng-extended", result.profile());
         assertTrue(result.issueCount() > 0, "les contrôles qualité ont été exécutés");
         assertEquals(0, result.failCount(), "aucun échec de contrôle sur la fixture");
 
         // la consolidation a été écrite dans l'espace de travail (jamais dans la campagne)
-        Path consolidated = workspace.resolve("staging").resolve(FIXTURE).resolve("consolidated-results.csv");
+        Path consolidated = workspace.resolve("staging").resolve(TestFixtures.FIXTURE_ID).resolve("consolidated-results.csv");
         assertTrue(Files.isRegularFile(consolidated));
-        assertTrue(Files.isRegularFile(workspace.resolve("staging").resolve(FIXTURE).resolve("quality.json")));
+        assertTrue(Files.isRegularFile(workspace.resolve("staging").resolve(TestFixtures.FIXTURE_ID).resolve("quality.json")));
     }
 
     @Test
@@ -111,66 +111,5 @@ class EtlRoutesTest {
 
         assertFalse(result.success());
         assertTrue(result.message().contains("Campagne inconnue"), result.message());
-    }
-
-    /** Fixture : campagne minimale cohérente (1 worker, 3 cibles, 2 trouvées). */
-    private static void writeFixture(Path dir) throws Exception {
-        Files.createDirectories(dir.resolve("worker-0"));
-        Files.createDirectories(dir.resolve("crack").resolve("worker-0"));
-
-        Files.writeString(dir.resolve("metadata.json"), """
-                {
-                  "campaign_id": "%s",
-                  "created_utc": "2026-12-23T00:00:00+00:00",
-                  "engine": {"git_commit": null, "git_branch": null},
-                  "binaries_sha256": {"rtgen_sha256": "a", "rtsort_sha256": "a", "rcrack_sha256": "a", "rtdump_sha256": "a"},
-                  "algorithm": "sha256",
-                  "charset": "loweralpha",
-                  "plaintext_min": 5,
-                  "plaintext_max": 5,
-                  "index": 0,
-                  "space": 11881376,
-                  "chain_length": 5,
-                  "chains_per_worker": 10,
-                  "total_chains": 10,
-                  "threads_per_worker": 1,
-                  "workers": 1,
-                  "start_chain_rule": "rank * chains_per_worker",
-                  "coverage": true,
-                  "time_limit": "00:30:00",
-                  "memory_limit_mib": 5120,
-                  "telemetry": {"metrics_json": true, "prometheus": false, "interval_seconds": 5},
-                  "crack_mode": "distributed-per-table"
-                }
-                """.formatted(FIXTURE));
-
-        Files.writeString(dir.resolve("worker-0").resolve("metrics.json"), """
-                {"schema":"rcng.run.v1","tool":"rtgen","status":"success","exit_code":0,
-                 "wall_seconds":1.0,"cpu_seconds":1.0,"peak_rss_bytes":1000,"memory_limit_bytes":5368709120,
-                 "threads_requested":1,
-                 "parameters":{},"measurements":{},
-                 "counters":{"chains_completed":10,"chains_started":10,"hashes":50,"positions_visited":50,
-                             "reductions":50,"revisits":1,"unique_hashed":49,"unique_visited":49},
-                 "throughput":{"unit":"hashes","count":50,"per_second":50.0}}
-                """);
-
-        Files.writeString(dir.resolve("execution-gen.json"),
-                "{\"started_utc\":\"2026-12-23T00:00:01Z\",\"finished_utc\":\"2026-12-23T00:00:02Z\",\"elapsed_seconds\":1.0,\"exit_code\":0,\"status\":\"COMPLETED\"}");
-        Files.writeString(dir.resolve("execution-crack.json"),
-                "{\"started_utc\":\"2026-12-23T00:00:03Z\",\"finished_utc\":\"2026-12-23T00:00:04Z\",\"elapsed_seconds\":1.0,\"exit_code\":0,\"status\":\"COMPLETED\"}");
-        Files.writeString(dir.resolve("status"), "COMPLETED\n");
-        Files.writeString(dir.resolve("status-gen"), "COMPLETED\n");
-        Files.writeString(dir.resolve("status-crack"), "COMPLETED\n");
-
-        Files.writeString(dir.resolve("crack").resolve("worker-0").resolve("results.csv"),
-                "row,status\n1,found\n2,missing\n3,found\n");
-        Files.writeString(dir.resolve("crack").resolve("worker-0").resolve("metrics.json"), """
-                {"schema":"rcng.run.v1","tool":"rcrack","status":"success","exit_code":0,
-                 "wall_seconds":0.5,"cpu_seconds":0.5,"peak_rss_bytes":1000,"memory_limit_bytes":5368709120,
-                 "threads_requested":1,
-                 "parameters":{},"measurements":{},
-                 "counters":{"rows_processed":3,"targets_found":2,"targets_total":3,"false_alarms":1},
-                 "throughput":{"unit":"corpus_rows","count":3,"per_second":6.0}}
-                """);
     }
 }

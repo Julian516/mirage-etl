@@ -3,7 +3,7 @@ package fr.mirage.server.storage;
 import fr.mirage.common.io.CampaignScanParser;
 import fr.mirage.common.model.CampaignScan;
 import fr.mirage.common.quality.ConsistencyChecker;
-import fr.mirage.server.TestData;
+import fr.mirage.server.TestFixtures;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,8 +31,10 @@ class PostgresRegistryIT {
             .withUsername("mirage")
             .withPassword("mirage");
 
-    private CampaignScan scanArgon2() throws Exception {
-        CampaignScan parsed = CampaignScanParser.parse(TestData.campaign(TestData.ARGON2_CAMPAIGN));
+    private CampaignScan scanFixture() throws Exception {
+        Path fixtureDir = java.nio.file.Files.createTempDirectory("mirage-fixture");
+        TestFixtures.writeMinimalCampaign(fixtureDir);
+        CampaignScan parsed = CampaignScanParser.parse(fixtureDir);
         return parsed.withIssues(ConsistencyChecker.check(parsed));
     }
 
@@ -47,23 +49,23 @@ class PostgresRegistryIT {
                         com.fasterxml.jackson.databind.json.JsonMapper.builder()
                                 .findAndAddModules().build());
 
-        CampaignScan scan = scanArgon2();
+        CampaignScan scan = scanFixture();
         registry.upsertCampaign(scan);
 
         List<Map<String, Object>> campaigns = registry.listCampaigns();
-        assertTrue(campaigns.stream().anyMatch(m -> m.get("campaign_id").equals(TestData.ARGON2_CAMPAIGN)),
+        assertTrue(campaigns.stream().anyMatch(m -> m.get("campaign_id").equals(TestFixtures.FIXTURE_ID)),
                 "la campagne est enregistrée : " + campaigns);
-        assertTrue(campaigns.stream().anyMatch(m -> "argon2idm256t6p1".equals(m.get("algorithm"))),
+        assertTrue(campaigns.stream().anyMatch(m -> "sha256".equals(m.get("algorithm"))),
                 "l'algorithme est enregistré");
 
-        long run = registry.beginRun(TestData.ARGON2_CAMPAIGN, "etl");
+        long run = registry.beginRun(TestFixtures.FIXTURE_ID, "etl");
         assertTrue(run > 0);
         registry.finishRun(run, "OK", "test d'intégration");
-        assertTrue(registry.listRuns(TestData.ARGON2_CAMPAIGN).stream()
+        assertTrue(registry.listRuns(TestFixtures.FIXTURE_ID).stream()
                 .anyMatch(m -> "OK".equals(m.get("status")) && "etl".equals(m.get("step"))));
 
-        registry.recordIssues(TestData.ARGON2_CAMPAIGN, scan.issues());
-        assertTrue(registry.listRuns(TestData.ARGON2_CAMPAIGN).stream()
+        registry.recordIssues(TestFixtures.FIXTURE_ID, scan.issues());
+        assertTrue(registry.listRuns(TestFixtures.FIXTURE_ID).stream()
                 .anyMatch(m -> "quality".equals(m.get("step"))));
     }
 }

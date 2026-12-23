@@ -49,12 +49,13 @@ class ClickHouseStoreIT {
                 "crack", new ExecutionRecord(OffsetDateTime.now(), OffsetDateTime.now(), 0.5, 0, "COMPLETED")));
 
         JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(url, "default", ""));
+        // FINAL : ReplacingMergeTree — l'état consolidé (ré-ingestion remplacée)
         int inserted = jdbc.queryForObject(
-                "SELECT count() FROM mirage.crack_results WHERE campaign_id = 'camp-x'", Integer.class);
+                "SELECT count() FROM mirage.crack_results FINAL WHERE campaign_id = 'camp-x'", Integer.class);
         assertEquals(6, inserted, "3 lignes × 2 ingérés (worker-0 + merged), ré-ingestion remplacée par le moteur");
 
         int found = jdbc.queryForObject(
-                "SELECT countIf(status = 'found') FROM mirage.crack_results WHERE campaign_id = 'camp-x' AND worker = 'worker-0'",
+                "SELECT countIf(status = 'found') FROM mirage.crack_results FINAL WHERE campaign_id = 'camp-x' AND worker = 'worker-0'",
                 Integer.class);
         assertEquals(2, found);
 
