@@ -1,0 +1,97 @@
+# ---------------------------------------------------------------------------
+# MIRAGE — production (master du cluster HPC)
+# Déploiement : ./deploy.sh   (git pull + reconstruction + redémarrage)
+# Configuration : copier .env.example vers .env et l'adapter.
+# Sécurité : les ports 8085 (API) et 3000 (Grafana, déjà hébergé ailleurs)
+# ne sont exposés que sur localhost du master — accès par tunnel SSH uniquement.
+# ---------------------------------------------------------------------------
+name: mirage-prod
+
+services:
+  mirage-server:
+    build:
+      context: .
+      dockerfile: docker/prod.Dockerfile
+    container_name: mirage-server
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: postgres
+      CLICKHOUSE_HOST: clickhouse
+      MIRAGE_RESULTS_ROOT: ${MIRAGE_RESULTS_ROOT:-/srv/cluster/results}
+      MIRAGE_WORKSPACE: ${MIRAGE_WORKSPACE:-/srv/cluster/mirage/workspace}
+      # Pilotage : mode slurm (scripts réels du cluster)
+      MIRAGE_ORCHESTRATION_MODE: ${MIRAGE_ORCHESTRATION_MODE:-slurm}
+      MIRAGE_ORCHESTRATION_SCRIPTS_DIR: ${MIRAGE_ORCHESTRATION_SCRIPTS_DIR:-/srv/cluster/mirage/scripts}
+      MIRAGE_ORCHESTRATION_BIN_DIR: ${MIRAGE_ORCHESTRATION_BIN_DIR:-/srv/cluster/mirage/bin}
+      MIRAGE_ORCHESTRATION_PARTITION: ${MIRAGE_ORCHESTRATION_PARTITION:-compute}
+      MIRAGE_ORCHESTRATION_SLURM_MEM: ${MIRAGE_ORCHESTRATION_SLURM_MEM:-6G}
+      MIRAGE_ORCHESTRATION_MAX_WORKERS: ${MIRAGE_ORCHESTRATION_MAX_WORKERS:-7}
+      MIRAGE_ORCHESTRATION_MAX_THREADS: ${MIRAGE_ORCHESTRATION_MAX_THREADS:-4}
+      MIRAGE_ORCHESTRATION_TIME_LIMIT: ${MIRAGE_ORCHESTRATION_TIME_LIMIT:-00:30:00}
+      MIRAGE_SLURM_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8085:8085"
+    volumes:
+      - mirage-workspace:/srv/cluster/mirage/workspace
+      # Suivi Slurm en direct : configuration et authentification du cluster.
+      # Adapter les chemins à votre installation (sinon le suivi par fichiers
+      # des campagnes reste pleinement fonctionnel).
+      - /etc/slurm:/etc/slurm:ro
+      - /var/run/munge:/var/run/munge
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8085 && printf 'GET /api/health HTTP/1.0\r\n\r\n' >&3 && grep -q '\"status\":\"UP\"' <&3 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: mirage-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mirage}
+      POSTGRES_USER: ${POSTGRES_USER:-mirage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mirage} -d ${POSTGRES_DB:-mirage}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    container_name: mirage-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: mirage
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ""
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - ch-data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  mirage-workspace:
+  pg-data:
+  ch-data:

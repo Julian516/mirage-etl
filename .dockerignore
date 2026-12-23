@@ -1,0 +1,13 @@
+# Contexte de build Docker : n'envoyer que le nécessaire au démon
+.git
+.idea
+test-data
+**/target
+etl-workspace
+scripts
+docs
+grafana
+compose.dev.yml
+Docker.md
+*.log
+.env
