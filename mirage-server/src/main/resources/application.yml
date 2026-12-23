@@ -1,0 +1,68 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: mirage-server
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:mirage}
+    username: ${POSTGRES_USER:mirage}
+    password: ${POSTGRES_PASSWORD:mirage}
+    hikari:
+      connection-timeout: 5000
+      initialization-fail-timeout: -1
+  flyway:
+    enabled: ${MIRAGE_FLYWAY_ENABLED:true}
+    connect-retries: 3
+    connect-retries-interval: 2s
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+camel:
+  springboot:
+    main-run-controller: true
+  dataformat:
+    jackson:
+      auto-discover-object-mapper: true
+
+mirage:
+  results-root: ${MIRAGE_RESULTS_ROOT:test-data}
+  workspace: ${MIRAGE_WORKSPACE:etl-workspace}
+  etl:
+    clickhouse-enabled: ${MIRAGE_CLICKHOUSE_ENABLED:true}
+    clickhouse-url: jdbc:clickhouse://${CLICKHOUSE_HOST:localhost}:${CLICKHOUSE_PORT:8123}/default
+    clickhouse-user: ${CLICKHOUSE_USER:default}
+    clickhouse-password: ${CLICKHOUSE_PASSWORD:}
+    postgres-enabled: ${MIRAGE_POSTGRES_ENABLED:true}
+    discovery-enabled: ${MIRAGE_DISCOVERY_ENABLED:false}
+    discovery-interval-seconds: ${MIRAGE_DISCOVERY_INTERVAL:300}
+  slurm:
+    enabled: ${MIRAGE_SLURM_ENABLED:true}
+    submit-enabled: ${MIRAGE_SLURM_SUBMIT_ENABLED:false}
+    squeue-command: ${MIRAGE_SQUEUE_COMMAND:squeue}
+    sacct-command: ${MIRAGE_SACCT_COMMAND:sacct}
+    sbatch-command: ${MIRAGE_SBATCH_COMMAND:sbatch}
+    submit-script: ${MIRAGE_SLURM_SUBMIT_SCRIPT:}
+    timeout-seconds: ${MIRAGE_SLURM_TIMEOUT:5}
+  orchestration:
+    mode: ${MIRAGE_ORCHESTRATION_MODE:simulation}
+    campaigns-root: ${MIRAGE_ORCHESTRATION_CAMPAIGNS_ROOT:}
+    scripts-dir: ${MIRAGE_ORCHESTRATION_SCRIPTS_DIR:}
+    bin-dir: ${MIRAGE_ORCHESTRATION_BIN_DIR:}
+    memory-limit-mib: ${MIRAGE_ORCHESTRATION_MEMORY_LIMIT_MIB:5120}
+    time-limit: ${MIRAGE_ORCHESTRATION_TIME_LIMIT:00:30:00}
+    partition: ${MIRAGE_ORCHESTRATION_PARTITION:compute}
+    slurm-mem: ${MIRAGE_ORCHESTRATION_SLURM_MEM:6G}
+    max-workers: ${MIRAGE_ORCHESTRATION_MAX_WORKERS:7}
+    max-threads: ${MIRAGE_ORCHESTRATION_MAX_THREADS:4}
+    prometheus: ${MIRAGE_ORCHESTRATION_PROMETHEUS:0}
+    metrics-interval: ${MIRAGE_ORCHESTRATION_METRICS_INTERVAL:5}
+    timeout-seconds: ${MIRAGE_ORCHESTRATION_TIMEOUT:60}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

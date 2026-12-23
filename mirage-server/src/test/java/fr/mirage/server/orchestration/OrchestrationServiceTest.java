@@ -1,0 +1,151 @@
+package fr.mirage.server.orchestration;
+
+import fr.mirage.common.etl.CampaignLocator;
+import fr.mirage.common.io.CampaignMetadataReader;
+import fr.mirage.common.model.CampaignMetadata;
+import fr.mirage.server.config.MirageProperties;
+import fr.mirage.server.config.OrchestrationProperties;
+import fr.mirage.server.etl.CampaignScanService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Pilotage en mode simulation : mêmes sorties que les scripts du cluster
+ * (campagne, metadata.json, charset, statuts, slurm-{etape}-id), sans Slurm.
+ */
+class OrchestrationServiceTest {
+
+    private OrchestrationService service(Path resultsRoot) {
+        CampaignScanService scanService = new CampaignScanService(
+                new MirageProperties(resultsRoot, Path.of("/tmp/mirage-test-ws"), MirageProperties.Etl.DEFAULTS));
+        OrchestrationProperties properties = new OrchestrationProperties(
+                "simulation", "", "", "", 5120, "00:30:00", "compute", "6G", 7, 4, 0, 5, 60, "");
+        return new OrchestrationService(scanService, properties);
+    }
+
+    private static OrchestrationService.CampaignRequest request() {
+        return new OrchestrationService.CampaignRequest(
+                "rcng-extended", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7);
+    }
+
+    @Test
+    void laGenerationCreeLaCampagneComplete(@TempDir Path resultsRoot) throws Exception {
+        OrchestrationService service = service(resultsRoot);
+
+        OrchestrationService.StepResult result = service.generate(request());
+
+        assertTrue(result.simulated());
+        assertTrue(result.campaignId().startsWith("job-1_sha256_L100_M700_"), result.campaignId());
+        assertEquals(90_001L, result.jobId());
+
+        Path dir = resultsRoot.resolve("campaigns").resolve(result.campaignId());
+        assertTrue(Files.isDirectory(dir));
+        assertEquals(7, Files.list(dir).filter(p -> p.getFileName().toString().startsWith("worker-")).count());
+        assertTrue(Files.isRegularFile(dir.resolve("charset.txt")));
+        assertEquals("PREPARED", Files.readString(dir.resolve("status")).trim());
+        assertEquals("PREPARED", Files.readString(dir.resolve("status-gen")).trim());
+        assertEquals("90001", Files.readString(dir.resolve("slurm-gen-id")).trim());
+
+        CampaignMetadata metadata = CampaignMetadataReader.read(dir);
+        assertEquals(result.campaignId(), metadata.campaignId());
+        assertEquals("sha256", metadata.algorithm());
+        assertEquals("loweralpha", metadata.charset());
+        assertEquals(5, metadata.plaintextMin());
+        assertEquals(100, metadata.chainLength());
+        assertEquals(700L, metadata.chainsPerWorker());
+        assertEquals(4900L, metadata.totalChains());
+        assertEquals(7, metadata.workers());
+        // espace : 26^5 = 11 881 376
+        assertEquals(11_881_376L, metadata.space());
+    }
+
+    @Test
+    void lesEtapesSenchainentSansSlurm(@TempDir Path resultsRoot) throws Exception {
+        OrchestrationService service = service(resultsRoot);
+        String campaignId = service.generate(request()).campaignId();
+
+        OrchestrationService.StepResult sort = service.sort(campaignId, null);
+        assertTrue(sort.simulated());
+        assertEquals(90_101L, sort.jobId());
+        Path dir = resultsRoot.resolve("campaigns").resolve(campaignId);
+        assertEquals("90101", Files.readString(dir.resolve("slurm-sort-id")).trim());
+        assertEquals("PREPARED", Files.readString(dir.resolve("status-sort")).trim());
+
+        OrchestrationService.StepResult crack = service.crack(campaignId, "references.txt", 4);
+        assertEquals(90_201L, crack.jobId());
+
+        OrchestrationService.StepResult report = service.report(campaignId);
+        assertTrue(report.jobId() == null);
+        assertTrue(report.message().contains("check-campaign.py"), report.message());
+    }
+
+    @Test
+    void laCampagneCreeeEstDecouverteParLeLocator(@TempDir Path resultsRoot) throws Exception {
+        OrchestrationService service = service(resultsRoot);
+        String campaignId = service.generate(request()).campaignId();
+
+        List<Path> found = CampaignLocator.findCampaigns(resultsRoot, 3);
+        assertTrue(found.stream().anyMatch(p -> p.getFileName().toString().equals(campaignId)),
+                "la campagne simulée doit apparaître dans la découverte");
+    }
+
+    @Test
+    void valideLesParametres() {
+        OrchestrationService service = service(Path.of("/tmp"));
+
+        assertThrows(IllegalArgumentException.class, () -> service.generate(
+                new OrchestrationService.CampaignRequest("rcng-extended", "sha256", "loweralpha", 8, 5, 0, 100, 700L, 4, 7)),
+                "min > max refusé");
+        assertThrows(IllegalArgumentException.class, () -> service.generate(
+                new OrchestrationService.CampaignRequest("rcng-extended", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 99)),
+                "workers au-delà du maximum");
+        assertThrows(IllegalArgumentException.class, () -> service.generate(
+                new OrchestrationService.CampaignRequest("rcng-extended", "sha 256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7)),
+                "algorithme invalide");
+        assertThrows(IllegalArgumentException.class, () -> service.generate(
+                new OrchestrationService.CampaignRequest("autre-outil", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7)),
+                "profil inconnu refusé");
+    }
+
+    @Test
+    void leProfilRainbowEstReconnu(@TempDir Path resultsRoot) throws Exception {
+        OrchestrationService service = service(resultsRoot);
+
+        OrchestrationService.StepResult result = service.generate(new OrchestrationService.CampaignRequest(
+                "rainbow", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7));
+
+        assertTrue(result.message().contains("rainbow"));
+        Path dir = resultsRoot.resolve("campaigns").resolve(result.campaignId());
+        assertEquals(fr.mirage.common.profile.CampaignProfile.RAINBOW_RUST,
+                fr.mirage.common.profile.ProfileDetector.detect(dir),
+                "la campagne simulée du profil rainbow doit être détectée comme rainbow (Rust)");
+    }
+
+    @Test
+    void numeroteLesCampagnesSansCollision(@TempDir Path root) throws Exception {
+        assertEquals(1, OrchestrationService.nextCampaignNumber(root));
+        Files.createDirectory(root.resolve("job-3_sha256_L16_M20000000_20261213T125824Z"));
+        Files.createDirectory(root.resolve("job-17_argon2idm256t6p1_L100_M700_20261213T134535Z"));
+        Files.createDirectory(root.resolve("autre-dossier"));
+        assertEquals(18, OrchestrationService.nextCampaignNumber(root));
+        assertEquals(0, OrchestrationService.campaignNumber("sans-numero"));
+        assertEquals(42, OrchestrationService.campaignNumber("job-42_sha256_L16_M20000000_20261213T125824Z"));
+    }
+
+    @Test
+    void calculesLEspaceEtudie() {
+        assertEquals(26L * 26 * 26 * 26 * 26, OrchestrationService.space("loweralpha", 5, 5));
+        assertEquals(0, OrchestrationService.space("inconnu-xyz", 5, 5));
+        assertEquals(Long.MAX_VALUE, OrchestrationService.space("loweralpha", 28, 28),
+                "26^28 dépasse les bornes : plafonné");
+    }
+}
