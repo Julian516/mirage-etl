@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+
+jobs:
+  build:
+    name: Build & tests (JDK 21)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 21 Temurin
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Les tests d'intégration Testcontainers (PostgreSQL, ClickHouse)
+      # s'exécutent ici : le runner GitHub dispose d'un vrai démon Docker.
+      # Les tests dépendant de test-data/ (données réelles du cluster,
+      # non versionnées) sont ignorés proprement.
+      - name: Build et tests (unitaires, fonctionnels, intégration)
+        run: mvn -B --no-transfer-progress verify

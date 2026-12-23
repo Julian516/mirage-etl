@@ -25,14 +25,17 @@ public final class TestData {
             }
             dir = dir.getParent();
         }
-        throw new IllegalStateException("test-data introuvable depuis " + Path.of("").toAbsolutePath());
+        // en CI, les données réelles (4 Go, non versionnées) sont absentes :
+        // les tests qui en dépendent sont ignorés proprement
+        org.junit.jupiter.api.Assumptions.assumeTrue(false,
+                "test-data absente de cet environnement — test ignoré");
+        return null;
     }
 
     public static Path campaign(String name) {
         Path dir = testData().resolve(name);
-        if (!Files.isDirectory(dir)) {
-            throw new IllegalStateException("Campagne de test absente : " + dir);
-        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isDirectory(dir),
+                "Campagne de test absente : " + name);
         return dir;
     }
 
