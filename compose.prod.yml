@@ -18,7 +18,7 @@ services:
       POSTGRES_HOST: postgres
       CLICKHOUSE_HOST: clickhouse
       MIRAGE_RESULTS_ROOT: ${MIRAGE_RESULTS_ROOT:-/srv/cluster/results}
-      MIRAGE_WORKSPACE: ${MIRAGE_WORKSPACE:-/srv/cluster/mirage/workspace}
+      MIRAGE_WORKSPACE: /workspace
       # Pilotage : mode slurm (scripts réels du cluster)
       MIRAGE_ORCHESTRATION_MODE: ${MIRAGE_ORCHESTRATION_MODE:-slurm}
       MIRAGE_ORCHESTRATION_CAMPAIGNS_ROOT: ${MIRAGE_ORCHESTRATION_CAMPAIGNS_ROOT:-}
@@ -33,16 +33,22 @@ services:
     ports:
       - "127.0.0.1:8085:8085"
     volumes:
-      # Les racines du cluster sont montées TELLES QUELLES (lecture seule) :
-      # n'importe quel chemin saisi depuis le desktop (scripts, binaires,
-      # campagnes…) est visible dans le conteneur au même chemin. Changer un
-      # dossier se fait donc depuis la fenêtre Connexion, sans toucher au
-      # serveur ni redéployer.
-      - /srv/cluster:/srv/cluster:ro
+      # Racine des campagnes, montée au même chemin des deux côtés :
+      #  - lecture : l'ETL ne lit que les campagnes existantes (jamais d'écriture) ;
+      #  - écriture : les scripts du cluster y CRÉENT les nouvelles campagnes
+      #    (c'est le seul endroit où le backend écrit sous cette racine).
+      - ${MIRAGE_RESULTS_ROOT:-/srv/cluster/results}:${MIRAGE_RESULTS_ROOT:-/srv/cluster/results}
+      # Répertoires annexes, montés tels quels en lecture seule : n'importe
+      # quel chemin saisi depuis le desktop (scripts, binaires…) y est
+      # visible au même chemin, sans redéploiement.
       - /home:/home:ro
       - /opt:/opt:ro
-      # Espace de travail ETL (volume dédié, écritures du backend)
-      - mirage-workspace:${MIRAGE_WORKSPACE:-/srv/cluster/mirage/workspace}
+      - ${MIRAGE_ORCHESTRATION_SCRIPTS_DIR:-/srv/cluster/mirage/scripts}:${MIRAGE_ORCHESTRATION_SCRIPTS_DIR:-/srv/cluster/mirage/scripts}:ro
+      - ${MIRAGE_ORCHESTRATION_BIN_DIR:-/srv/cluster/mirage/bin}:${MIRAGE_ORCHESTRATION_BIN_DIR:-/srv/cluster/mirage/bin}:ro
+      # Espace de travail ETL (sorties consolidées, journaux) : dossier du
+      # clone, visible directement sur le master. Hors de la racine des
+      # campagnes : les originaux ne sont jamais touchés.
+      - ./workspace:/workspace
       # Suivi Slurm en direct : configuration et authentification du cluster.
       # Adapter les chemins à votre installation (sinon le suivi par fichiers
       # des campagnes reste pleinement fonctionnel).
@@ -102,6 +108,5 @@ services:
       retries: 12
 
 volumes:
-  mirage-workspace:
   pg-data:
   ch-data:
