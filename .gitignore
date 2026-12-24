@@ -4,6 +4,7 @@ scripts/__pycache__/
 scripts/session-*.md
 scripts/MIRAGE_donnees_corrigees/
 scripts/MIRAGE_donnees_corrigees.zip
+workspace/
 .idea/
 *.iml
 target/

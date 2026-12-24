@@ -24,6 +24,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-mirage}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
       MIRAGE_RESULTS_ROOT: ${MIRAGE_RESULTS_ROOT:-/srv/cluster/results}
       MIRAGE_WORKSPACE: /workspace
       # Pilotage : mode slurm (scripts réels du cluster)
@@ -48,8 +50,9 @@ services:
       # Répertoires annexes, montés tels quels en lecture seule : n'importe
       # quel chemin saisi depuis le desktop (scripts, binaires…) y est
       # visible au même chemin, sans redéploiement.
+      # ATTENTION : ne JAMAIS monter /opt — il masquerait le JDK des images
+      # (Temurin vit dans /opt/java) et casserait le lancement du backend.
       - /home:/home:ro
-      - /opt:/opt:ro
       - ${MIRAGE_ORCHESTRATION_SCRIPTS_DIR:-/srv/cluster/mirage/scripts}:${MIRAGE_ORCHESTRATION_SCRIPTS_DIR:-/srv/cluster/mirage/scripts}:ro
       - ${MIRAGE_ORCHESTRATION_BIN_DIR:-/srv/cluster/mirage/bin}:${MIRAGE_ORCHESTRATION_BIN_DIR:-/srv/cluster/mirage/bin}:ro
       # Espace de travail ETL (sorties consolidées, journaux) : dossier du
@@ -97,8 +100,11 @@ services:
     restart: unless-stopped
     environment:
       CLICKHOUSE_DB: mirage
-      CLICKHOUSE_USER: default
-      CLICKHOUSE_PASSWORD: ""
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+      # Obligatoire : sans mot de passe, l'image officielle restreint le
+      # compte default à localhost → le backend reçoit AUTHENTICATION_FAILED.
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD est requis dans .env}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
     ports:
       - "127.0.0.1:8123:8123"
       - "127.0.0.1:9000:9000"

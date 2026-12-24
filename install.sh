@@ -55,6 +55,13 @@ if [ ! -f .env ]; then
 else
     echo "  .env déjà présent, conservé tel quel."
 fi
+# ClickHouse exige un mot de passe : généré s'il manque (y compris sur un
+# .env existant — sans lui, le compte default est restreint à localhost).
+if ! grep -qE '^CLICKHOUSE_PASSWORD=.+' .env; then
+    CHPASS=$(openssl rand -hex 16 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    echo "CLICKHOUSE_PASSWORD=$CHPASS" >> .env
+    echo "  CLICKHOUSE_PASSWORD généré et ajouté au .env."
+fi
 echo "  Les chemins se règlent DANS CE FICHIER (nano .env) : libre choix, ils"
 echo "  doivent simplement exister sur ce poste (résultats, scripts, binaires)."
 

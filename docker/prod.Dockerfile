@@ -26,17 +26,18 @@ RUN mvn -q -pl mirage-server -am package -DskipTests
 # Étape 2 : exécution — même socle que le build : java garanti présent
 FROM maven:3.9-eclipse-temurin-21
 
-# Résolution du java AU BUILD (l'étape de build l'a déjà utilisé avec
-# succès) : le chemin absolu est figé dans un script d'entrée statique.
-# Le conteneur ne cherche plus rien à l'exécution (certains miroirs livrent
-# des socles sans PATH ni JAVA_HOME corrects). Les permissions de
-# l'arborescence Java sont ouvertes pour l'exécution non privilégiée.
+# Le JDK est COPIÉ au build vers /usr/lib/jvm/temurin-21, un emplacement
+# qu'aucun montage de convenance ne peut masquer (leçon apprise : monter
+# /opt masquait /opt/java et cassait le lancement). Le chemin absolu est
+# figé dans un script d'entrée statique : aucune résolution à l'exécution.
 RUN JAVA_BIN="$(command -v java || echo "${JAVA_HOME:-}/bin/java")" \
     && if [ ! -x "$JAVA_BIN" ]; then JAVA_BIN="$(find / -name java -type f -executable 2>/dev/null | head -1)"; fi \
     && if [ -z "$JAVA_BIN" ] || [ ! -x "$JAVA_BIN" ]; then echo "ERREUR : java introuvable dans le socle"; exit 1; fi \
     && echo "java résolu : $JAVA_BIN" \
-    && chmod -R a+rX "$(dirname "$(dirname "$JAVA_BIN")")" 2>/dev/null || true \
-    && printf '#!/bin/sh\nexec "%s" -XX:MaxRAMPercentage=75 -jar /app/app.jar\n' "$JAVA_BIN" > /usr/local/bin/mirage-entry \
+    && mkdir -p /usr/lib/jvm \
+    && cp -a "$(dirname "$(dirname "$JAVA_BIN")")" /usr/lib/jvm/temurin-21 \
+    && chmod -R a+rX /usr/lib/jvm/temurin-21 \
+    && printf '#!/bin/sh\nexec "/usr/lib/jvm/temurin-21/bin/java" -XX:MaxRAMPercentage=75 -jar /app/app.jar\n' > /usr/local/bin/mirage-entry \
     && chmod 755 /usr/local/bin/mirage-entry
 
 # Client Slurm pour le suivi squeue/sacct (sans lui, seul le suivi par
