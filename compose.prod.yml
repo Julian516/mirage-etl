@@ -20,6 +20,9 @@ services:
     user: "${MIRAGE_UID:-1000}:${MIRAGE_GID:-1000}"
     environment:
       POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-mirage}
+      POSTGRES_USER: ${POSTGRES_USER:-mirage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       CLICKHOUSE_HOST: clickhouse
       MIRAGE_RESULTS_ROOT: ${MIRAGE_RESULTS_ROOT:-/srv/cluster/results}
       MIRAGE_WORKSPACE: /workspace
