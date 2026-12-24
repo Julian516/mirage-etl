@@ -45,6 +45,8 @@ public class OrchestrationController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (IOException e) {
+            org.slf4j.LoggerFactory.getLogger(OrchestrationController.class)
+                    .warn("Génération refusée : {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         }
     }
