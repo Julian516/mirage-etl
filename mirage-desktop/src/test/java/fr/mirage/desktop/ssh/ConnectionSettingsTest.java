@@ -30,7 +30,8 @@ class ConnectionSettingsTest {
         ConnectionSettings settings = new ConnectionSettings(
                 "http://localhost:9999", true, "master.mirage.local", 2222,
                 "julian", "C:\\Users\\julian\\.ssh\\id_ed25519", 18085, "localhost", 8085,
-                13000, 3000);
+                13000, 3000, "slurm", "/srv/cluster/mirage/scripts", "/srv/cluster/mirage/bin",
+                "compute", "/srv/cluster/results/campaigns-audit");
 
         Properties properties = new Properties();
         properties.setProperty("backendUrl", settings.backendUrl());
@@ -44,6 +45,11 @@ class ConnectionSettingsTest {
         properties.setProperty("remotePort", String.valueOf(settings.remotePort()));
         properties.setProperty("grafanaLocalPort", String.valueOf(settings.grafanaLocalPort()));
         properties.setProperty("grafanaRemotePort", String.valueOf(settings.grafanaRemotePort()));
+        properties.setProperty("orchestrationMode", settings.orchestrationMode());
+        properties.setProperty("orchestrationScriptsDir", settings.orchestrationScriptsDir());
+        properties.setProperty("orchestrationBinDir", settings.orchestrationBinDir());
+        properties.setProperty("orchestrationPartition", settings.orchestrationPartition());
+        properties.setProperty("orchestrationCampaignsRoot", settings.orchestrationCampaignsRoot());
         try (var out = Files.newOutputStream(config)) {
             properties.store(out, "test");
         }
@@ -58,6 +64,8 @@ class ConnectionSettingsTest {
         assertEquals("2222", loaded.getProperty("sshPort"));
         assertEquals("C:\\Users\\julian\\.ssh\\id_ed25519", loaded.getProperty("sshKeyFile"));
         assertEquals("13000", loaded.getProperty("grafanaLocalPort"));
+        assertEquals("slurm", loaded.getProperty("orchestrationMode"));
+        assertEquals("/srv/cluster/results/campaigns-audit", loaded.getProperty("orchestrationCampaignsRoot"));
     }
 
     @Test
@@ -66,6 +74,8 @@ class ConnectionSettingsTest {
         assertFalse(defaults.tunnelEnabled(),
                 "en développement, le backend est atteint sans tunnel");
         assertEquals("http://localhost:3000", defaults.grafanaUrl());
+        assertTrue(defaults.orchestrationMode().isEmpty(),
+                "les réglages cluster par défaut sont vides : la configuration du backend s'applique");
         assertTrue(ConnectionSettings.CONFIG_FILE.toString().contains(".mirage"));
     }
 }

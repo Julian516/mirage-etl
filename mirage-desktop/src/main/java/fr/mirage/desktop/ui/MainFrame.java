@@ -535,6 +535,7 @@ public class MainFrame extends JFrame {
         updated.save();
         console.log("Configuration de connexion mise à jour : " + updated.backendUrl()
                 + (updated.tunnelEnabled() ? " (tunnel SSH activé)" : " (connexion directe)"));
+        pushOrchestrationSettings();
         JOptionPane.showMessageDialog(this,
                 "La configuration prendra effet au prochain démarrage.\n"
                         + "(Pour l'appliquer immédiatement, relancez le tunnel via le menu Outils.)",
@@ -554,8 +555,29 @@ public class MainFrame extends JFrame {
                     campaignPathField.setText(root);
                 }
             });
+            pushOrchestrationSettings();
             return "Backend joignable (PostgreSQL=" + postgres + ", ClickHouse=" + clickhouse + ")";
         });
+    }
+
+    /** Applique au backend les réglages du cluster (scripts, partition, mode…). */
+    private void pushOrchestrationSettings() {
+        var body = new com.fasterxml.jackson.databind.node.ObjectNode(
+                com.fasterxml.jackson.databind.node.JsonNodeFactory.instance);
+        body.put("mode", settings.orchestrationMode() == null ? "" : settings.orchestrationMode());
+        body.put("scriptsDir", settings.orchestrationScriptsDir() == null ? "" : settings.orchestrationScriptsDir());
+        body.put("binDir", settings.orchestrationBinDir() == null ? "" : settings.orchestrationBinDir());
+        body.put("partition", settings.orchestrationPartition() == null ? "" : settings.orchestrationPartition());
+        body.put("campaignsRoot", settings.orchestrationCampaignsRoot() == null ? "" : settings.orchestrationCampaignsRoot());
+        runBackground("Application des réglages du cluster", () -> {
+            api.setOrchestration(body);
+            JsonNode status = api.orchestrationStatus();
+            String mode = status.path("mode").asText("?");
+            String root = status.path("campaignsRoot").asText("?");
+            onEdt(() -> orchestrationPanel.showStatus(mode, root));
+            console.log("Réglages cluster appliqués : mode " + mode + ", campagnes " + root);
+            return "Réglages cluster : mode " + mode;
+        }, false);
     }
 
     // ---------------------------------------------------------- exécutions

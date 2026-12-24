@@ -79,13 +79,43 @@ public class OrchestrationService {
     private final CampaignScanService scanService;
     private final OrchestrationProperties properties;
 
+    /** Dérogations appliquées à chaud par l'application desktop. */
+    public record OrchestrationOverrides(
+            String mode,
+            String scriptsDir,
+            String binDir,
+            String partition,
+            String campaignsRoot) {
+    }
+
+    private final java.util.concurrent.atomic.AtomicReference<OrchestrationOverrides> overrides =
+            new java.util.concurrent.atomic.AtomicReference<>();
+
     public OrchestrationService(CampaignScanService scanService, OrchestrationProperties properties) {
         this.scanService = scanService;
         this.properties = properties;
     }
 
-    /** Répertoire des campagnes pilotées. */
+    /** Applique (ou remplace) les dérogations venues de l'application desktop. */
+    public void setOverrides(OrchestrationOverrides value) {
+        overrides.set(value);
+    }
+
+    public OrchestrationOverrides overrides() {
+        return overrides.get();
+    }
+
+    private OrchestrationOverrides current() {
+        OrchestrationOverrides value = overrides.get();
+        return value != null ? value : new OrchestrationOverrides(null, null, null, null, null);
+    }
+
+    /** Répertoire des campagnes pilotées (dérogation, sinon configuration). */
     public Path campaignsRoot() {
+        String override = current().campaignsRoot();
+        if (override != null && !override.isBlank()) {
+            return Path.of(override).toAbsolutePath().normalize();
+        }
         if (!properties.campaignsRoot().isBlank()) {
             return Path.of(properties.campaignsRoot()).toAbsolutePath().normalize();
         }
@@ -93,7 +123,26 @@ public class OrchestrationService {
     }
 
     public boolean simulation() {
-        return properties.simulation();
+        String mode = current().mode();
+        if (mode == null || mode.isBlank()) {
+            return properties.simulation();
+        }
+        return !"slurm".equalsIgnoreCase(mode);
+    }
+
+    private String scriptsDir() {
+        String override = current().scriptsDir();
+        return override != null && !override.isBlank() ? override : properties.scriptsDir();
+    }
+
+    private String binDir() {
+        String override = current().binDir();
+        return override != null && !override.isBlank() ? override : properties.binDir();
+    }
+
+    private String partition() {
+        String override = current().partition();
+        return override != null && !override.isBlank() ? override : properties.partition();
     }
 
     /** Étape 1 : création de la campagne + soumission de la génération. */
@@ -333,25 +382,27 @@ public class OrchestrationService {
     }
 
     private String script(String name) {
-        if (properties.scriptsDir().isBlank()) {
+        String dir = scriptsDir();
+        if (dir.isBlank()) {
             throw new IllegalArgumentException(
-                    "Mode slurm : mira-ge.orchestration.scripts-dir doit pointer le répertoire des scripts");
+                    "Mode slurm : répertoire des scripts requis (mira-ge.orchestration.scripts-dir "
+                            + "ou fenêtre Connexion du desktop)");
         }
-        return Path.of(properties.scriptsDir(), name).toString();
+        return Path.of(dir, name).toString();
     }
 
     private Map<String, String> slurmEnv() {
         Map<String, String> env = new HashMap<>(System.getenv());
         env.put("MIRAGE_ROOT", campaignsRoot().toString());
-        if (!properties.scriptsDir().isBlank()) {
-            env.put("MIRAGE_SCRIPTS", properties.scriptsDir());
+        if (!scriptsDir().isBlank()) {
+            env.put("MIRAGE_SCRIPTS", scriptsDir());
         }
-        if (!properties.binDir().isBlank()) {
-            env.put("MIRAGE_BIN_DIR", properties.binDir());
+        if (!binDir().isBlank()) {
+            env.put("MIRAGE_BIN_DIR", binDir());
         }
         env.put("MIRAGE_MEMORY_LIMIT_MIB", String.valueOf(properties.memoryLimitMib()));
         env.put("MIRAGE_TIME_LIMIT", properties.timeLimit());
-        env.put("MIRAGE_PARTITION", properties.partition());
+        env.put("MIRAGE_PARTITION", partition());
         env.put("MIRAGE_SLURM_MEM", properties.slurmMem());
         env.put("MIRAGE_MAX_WORKERS", String.valueOf(properties.maxWorkers()));
         env.put("MIRAGE_MAX_THREADS", String.valueOf(properties.maxThreads()));

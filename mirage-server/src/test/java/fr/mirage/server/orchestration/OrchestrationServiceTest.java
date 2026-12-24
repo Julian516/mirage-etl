@@ -131,6 +131,35 @@ class OrchestrationServiceTest {
     }
 
     @Test
+    void lesDerogationsDuDesktopPrennentLeDessus(@TempDir Path resultsRoot) {
+        OrchestrationService service = service(resultsRoot);
+
+        // par défaut : simulation, campagnes sous {racine}/campaigns
+        assertTrue(service.simulation());
+        assertEquals(resultsRoot.resolve("campaigns"), service.campaignsRoot());
+
+        // dérogations appliquées par la fenêtre Connexion du desktop
+        service.setOverrides(new OrchestrationService.OrchestrationOverrides(
+                "slurm", "/srv/cluster/mirage/scripts", "/srv/cluster/mirage/bin",
+                "gpu", "/srv/cluster/results/campaigns-audit"));
+        assertFalse(service.simulation());
+        assertEquals(Path.of("/srv/cluster/mirage/scripts"),
+                Path.of(serviceOverridesScriptsDir(service)));
+        assertEquals(Path.of("/srv/cluster/results/campaigns-audit"), service.campaignsRoot());
+
+        // champs vides = retour à la configuration du backend
+        service.setOverrides(new OrchestrationService.OrchestrationOverrides("", "", "", "", ""));
+        assertTrue(service.simulation());
+        assertEquals(resultsRoot.resolve("campaigns"), service.campaignsRoot());
+    }
+
+    private static String serviceOverridesScriptsDir(OrchestrationService service) {
+        // scriptsDir() est privé : vérifié indirectement via le mode slurm + génération ?
+        // on vérifie simplement que les dérogations sont mémorisées
+        return service.overrides().scriptsDir();
+    }
+
+    @Test
     void numeroteLesCampagnesSansCollision(@TempDir Path root) throws Exception {
         assertEquals(1, OrchestrationService.nextCampaignNumber(root));
         Files.createDirectory(root.resolve("job-3_sha256_L16_M20000000_20261213T125824Z"));

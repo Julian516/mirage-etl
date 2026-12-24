@@ -9,8 +9,10 @@ import java.util.Properties;
 
 /**
  * Paramètres de connexion de l'application desktop : backend HTTP (port
- * local du tunnel), tunnel SSH vers le master du cluster, et port Grafana
- * (transporté par le même tunnel).
+ * local du tunnel), tunnel SSH vers le master, port Grafana (transporté
+ * par le même tunnel) et réglages du cluster pour le pilotage (mode,
+ * scripts, binaires, partition, racine des campagnes) — ces derniers sont
+ * appliqués au backend à chaud et prennent le pas sur sa configuration.
  *
  * <p>Persistés dans {@code ~/.mirage/desktop.properties} (créés au premier
  * lancement avec des valeurs par défaut, modifiables via
@@ -27,14 +29,19 @@ public record ConnectionSettings(
         String remoteHost,
         int remotePort,
         int grafanaLocalPort,
-        int grafanaRemotePort) {
+        int grafanaRemotePort,
+        String orchestrationMode,
+        String orchestrationScriptsDir,
+        String orchestrationBinDir,
+        String orchestrationPartition,
+        String orchestrationCampaignsRoot) {
 
     public static final Path CONFIG_FILE = Path.of(System.getProperty("user.home"), ".mirage", "desktop.properties");
 
     public static ConnectionSettings defaults() {
         return new ConnectionSettings("http://localhost:8085", false,
                 "master.mirage.local", 22, System.getProperty("user.name"), "", 8085, "localhost", 8085,
-                3000, 3000);
+                3000, 3000, "", "", "", "", "");
     }
 
     /** URL locale de Grafana (port local du tunnel, ou port publié en dev). */
@@ -63,7 +70,12 @@ public record ConnectionSettings(
                 properties.getProperty("remoteHost", defaults.remoteHost()),
                 Integer.parseInt(properties.getProperty("remotePort", String.valueOf(defaults.remotePort()))),
                 Integer.parseInt(properties.getProperty("grafanaLocalPort", String.valueOf(defaults.grafanaLocalPort()))),
-                Integer.parseInt(properties.getProperty("grafanaRemotePort", String.valueOf(defaults.grafanaRemotePort()))));
+                Integer.parseInt(properties.getProperty("grafanaRemotePort", String.valueOf(defaults.grafanaRemotePort()))),
+                properties.getProperty("orchestrationMode", defaults.orchestrationMode()),
+                properties.getProperty("orchestrationScriptsDir", defaults.orchestrationScriptsDir()),
+                properties.getProperty("orchestrationBinDir", defaults.orchestrationBinDir()),
+                properties.getProperty("orchestrationPartition", defaults.orchestrationPartition()),
+                properties.getProperty("orchestrationCampaignsRoot", defaults.orchestrationCampaignsRoot()));
     }
 
     public void save() {
@@ -79,6 +91,11 @@ public record ConnectionSettings(
         properties.setProperty("remotePort", String.valueOf(remotePort));
         properties.setProperty("grafanaLocalPort", String.valueOf(grafanaLocalPort));
         properties.setProperty("grafanaRemotePort", String.valueOf(grafanaRemotePort));
+        properties.setProperty("orchestrationMode", orchestrationMode);
+        properties.setProperty("orchestrationScriptsDir", orchestrationScriptsDir);
+        properties.setProperty("orchestrationBinDir", orchestrationBinDir);
+        properties.setProperty("orchestrationPartition", orchestrationPartition);
+        properties.setProperty("orchestrationCampaignsRoot", orchestrationCampaignsRoot);
         try {
             Files.createDirectories(CONFIG_FILE.getParent());
             try (OutputStream out = Files.newOutputStream(CONFIG_FILE)) {

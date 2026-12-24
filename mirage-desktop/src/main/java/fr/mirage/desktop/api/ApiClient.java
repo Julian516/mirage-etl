@@ -146,6 +146,11 @@ public class ApiClient {
         return post("/api/orchestration/" + encode(campaignId) + "/" + step, body.toString());
     }
 
+    /** Applique les dérogations de pilotage (mode, scripts, binaires, partition…). */
+    public JsonNode setOrchestration(JsonNode body) throws ApiException {
+        return post("/api/config/orchestration", body.toString());
+    }
+
     /** Configuration du backend (chemin des campagnes, espace de travail…). */
     public JsonNode config() throws ApiException {
         return get("/api/config");

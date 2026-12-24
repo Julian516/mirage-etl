@@ -28,10 +28,13 @@ public class ConfigController {
 
     private final CampaignScanService scanService;
     private final MirageProperties properties;
+    private final fr.mirage.server.orchestration.OrchestrationService orchestration;
 
-    public ConfigController(CampaignScanService scanService, MirageProperties properties) {
+    public ConfigController(CampaignScanService scanService, MirageProperties properties,
+                            fr.mirage.server.orchestration.OrchestrationService orchestration) {
         this.scanService = scanService;
         this.properties = properties;
+        this.orchestration = orchestration;
     }
 
     @GetMapping
@@ -42,6 +45,10 @@ public class ConfigController {
         view.put("workspace", properties.workspace().toString());
         view.put("clickhouseEnabled", properties.etl().clickhouseEnabled());
         view.put("postgresEnabled", properties.etl().postgresEnabled());
+        Map<String, Object> orchestrationView = new LinkedHashMap<>();
+        orchestrationView.put("mode", orchestration.simulation() ? "simulation" : "slurm");
+        orchestrationView.put("campaignsRoot", orchestration.campaignsRoot().toString());
+        view.put("orchestration", orchestrationView);
         return view;
     }
 
@@ -54,5 +61,25 @@ public class ConfigController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
         return config();
+    }
+
+    /**
+     * Dérogations du pilotage (fenêtre Connexion du desktop) : mode,
+     * répertoires des scripts/binaires, partition, racine des campagnes.
+     * Champs vides = retour à la configuration du backend (.env).
+     */
+    @PostMapping("/orchestration")
+    public Map<String, Object> setOrchestration(@RequestBody Map<String, String> body) {
+        orchestration.setOverrides(new fr.mirage.server.orchestration.OrchestrationService.OrchestrationOverrides(
+                blankToNull(body.get("mode")),
+                blankToNull(body.get("scriptsDir")),
+                blankToNull(body.get("binDir")),
+                blankToNull(body.get("partition")),
+                blankToNull(body.get("campaignsRoot"))));
+        return config();
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }
