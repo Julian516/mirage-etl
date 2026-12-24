@@ -14,7 +14,17 @@ cd "$(dirname "$0")"
 
 echo "[install] prérequis…"
 command -v docker >/dev/null 2>&1 || { echo "ERREUR : docker absent sur ce poste" >&2; exit 1; }
-docker info >/dev/null 2>&1 || { echo "ERREUR : démon docker indisponible (démarrez-le)" >&2; exit 1; }
+if ! docker info >/dev/null 2>&1; then
+    if docker info 2>&1 | grep -qi 'permission denied'; then
+        echo "ERREUR : accès au démon Docker refusé pour l'utilisateur $USER." >&2
+        echo "        Ajoutez-le au groupe docker puis reconnectez-vous :" >&2
+        echo "          sudo usermod -aG docker $USER" >&2
+        echo "          (fermer et rouvrir la session SSH, puis relancer ./install.sh)" >&2
+    else
+        echo "ERREUR : démon docker indisponible (démarrez-le : sudo systemctl start docker)" >&2
+    fi
+    exit 1
+fi
 
 echo "[install] 1/5 — mise à jour du dépôt…"
 git pull --ff-only || echo "  (pas de dépôt distant joignable, on continue avec le code local)"
