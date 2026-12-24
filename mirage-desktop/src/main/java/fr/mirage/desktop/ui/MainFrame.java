@@ -571,10 +571,10 @@ public class MainFrame extends JFrame {
             }
             String postgres = health.path("postgres").asText("?");
             String clickhouse = health.path("clickhouse").asText("?");
+            String root = health.path("resultsRoot").asText("");
             console.log("Backend joignable : PostgreSQL=" + postgres + ", ClickHouse=" + clickhouse);
             onEdt(() -> {
                 statusBar.setTunnel(tunnel.statusLine());
-                String root = health.path("resultsRoot").asText("");
                 if (!root.isBlank() && campaignPathField.getText().isBlank()) {
                     campaignPathField.setText(root);
                 }
