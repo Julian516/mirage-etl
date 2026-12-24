@@ -1,13 +1,17 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
 # MIRAGE — installation complète sur le master du cluster (idempotente)
-# Usage : ./install.sh   (depuis le clone du dépôt, ex. /srv/cluster/mirage)
+# Usage : ./install.sh   (depuis le clone du dépôt, n'importe où)
 # Ce que fait ce script :
-#   1. met le code à jour (git pull)
+#   0. prérequis Docker (diagnostic précis : groupe manquant / démon arrêté)
+#   1. met le code à jour (git reset --hard origin/main : les scripts du
+#      dépôt sont canoniques ; le .env local, non versionné, est préservé)
 #   2. crée .env une seule fois (mot de passe PostgreSQL généré automatiquement)
-#   3. vérifie le répertoire des binaires (rtgen/rtsort/rcrack/rtdump à copier une fois)
-#   4. déploie la pile (deploy.sh)
-#   5. teste la santé du backend
+#   3. crée le chemin canonique /srv/cluster/mirage (lien symbolique) si le
+#      clone est ailleurs — Slurm doit voir les scripts au même chemin que
+#      le conteneur
+#   4. vérifie les binaires (rtgen/rtsort/rcrack/rtdump à copier une fois)
+#   5. déploie la pile (deploy.sh) et teste la santé du backend
 # ---------------------------------------------------------------------------
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -27,7 +31,12 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 echo "[install] 1/5 — mise à jour du dépôt…"
-git pull --ff-only || echo "  (pas de dépôt distant joignable, on continue avec le code local)"
+if git fetch --quiet origin 2>/dev/null; then
+    git reset --hard --quiet origin/main
+    echo "  code mis à jour (les scripts du dépôt sont canoniques ; .env local préservé)."
+else
+    echo "  dépôt distant injoignable — on continue avec le code local."
+fi
 
 echo "[install] 2/5 — configuration .env…"
 if [ ! -f .env ]; then
@@ -40,7 +49,20 @@ else
     echo "  .env déjà présent, conservé tel quel."
 fi
 
-echo "[install] 3/5 — binaires du moteur…"
+echo "[install] 3/5 — chemin canonique /srv/cluster/mirage…"
+CANONICAL=/srv/cluster/mirage
+if [ "$(pwd -P)" = "$CANONICAL" ]; then
+    echo "  le clone est déjà au chemin canonique."
+elif [ -e "$CANONICAL" ]; then
+    echo "  $CANONICAL existe déjà — vérifiez qu'il pointe ce clone : $(readlink -f "$CANONICAL" 2>/dev/null || echo "$CANONICAL")"
+else
+    sudo mkdir -p "$(dirname "$CANONICAL")"
+    sudo ln -s "$(pwd -P)" "$CANONICAL"
+    echo "  lien créé : $CANONICAL → $(pwd -P)"
+    echo "  (indispensable : Slurm, côté hôte, doit voir les scripts au même chemin que le conteneur)"
+fi
+
+echo "[install] 4/5 — binaires du moteur…"
 mkdir -p bin
 for tool in rtgen rtsort rcrack rtdump; do
     if [ ! -x "bin/$tool" ]; then
@@ -48,10 +70,10 @@ for tool in rtgen rtsort rcrack rtdump; do
     fi
 done
 
-echo "[install] 4/5 — déploiement de la pile…"
-./deploy.sh
+echo "[install] 5/5 — déploiement de la pile…"
+bash ./deploy.sh
 
-echo "[install] 5/5 — santé du backend…"
+echo "[install] santé du backend…"
 sleep 3
 curl -s http://localhost:8085/api/health && echo || echo "  (backend encore en démarrage — réessayez : curl http://localhost:8085/api/health)"
 
