@@ -2,6 +2,7 @@ package fr.mirage.server.etl;
 
 import fr.mirage.server.TestData;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -43,6 +44,19 @@ class CampaignScanServiceTest {
     void resoutLesCampagnesNichees() {
         CampaignScanService service = service();
         assertTrue(service.resolveCampaignDir("results/job-151").isPresent());
+    }
+
+    @Test
+    void resoutLesCampagnesDansCampaignsAudit(@TempDir Path tempDir) throws Exception {
+        // organisation du cluster : /srv/cluster/results/campaigns-audit/job-N
+        Path root = tempDir.resolve("results");
+        Path nested = root.resolve("campaigns-audit").resolve("job-42_test");
+        Files.createDirectories(nested);
+        Files.writeString(nested.resolve("metadata.json"), "{\"start_chain_rule\":\"rank * chains_per_worker\"}");
+
+        CampaignScanService service = new CampaignScanService(new fr.mirage.server.config.MirageProperties(
+                root, Path.of("/tmp/mirage-test-ws"), fr.mirage.server.config.MirageProperties.Etl.DEFAULTS));
+        assertTrue(service.resolveCampaignDir("job-42_test").isPresent());
     }
 
     @Test

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -85,9 +86,16 @@ public class CampaignScanService {
             return Optional.empty();
         }
         Path root = effectiveResultsRoot().toAbsolutePath().normalize();
-        // la campagne peut être à la racine des résultats ou dans le sous-répertoire
-        // campaigns/ (organisation du cluster et des campagnes pilotées)
-        for (Path base : List.of(root, root.resolve("campaigns"))) {
+        // la campagne peut être à la racine des résultats ou dans un
+        // sous-répertoire de premier niveau (campaigns/, campaigns-audit/…)
+        List<Path> bases = new ArrayList<>();
+        bases.add(root);
+        try (var stream = Files.list(root)) {
+            stream.filter(Files::isDirectory).forEach(bases::add);
+        } catch (IOException ignored) {
+            // liste partielle : la racine reste candidate
+        }
+        for (Path base : bases) {
             Path candidate = base.resolve(campaignId).normalize();
             if (candidate.startsWith(root) && Files.isDirectory(candidate)) {
                 return Optional.of(candidate);
