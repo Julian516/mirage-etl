@@ -233,7 +233,7 @@ public class MainFrame extends JFrame {
         tools.add(connection);
         JMenuItem tunnelRestart = new JMenuItem("Relancer le tunnel SSH");
         tunnelRestart.addActionListener(e -> {
-            tunnel.start();
+            tunnel.restart();
             statusBar.setTunnel(tunnel.statusLine());
         });
         tools.add(tunnelRestart);

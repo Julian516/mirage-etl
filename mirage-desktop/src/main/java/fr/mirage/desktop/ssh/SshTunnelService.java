@@ -68,6 +68,10 @@ public class SshTunnelService {
             return;
         }
         stop();
+        if (settings.sshKeyFile() == null || settings.sshKeyFile().isBlank()) {
+            log.accept("[SSH] Aucune clé privée configurée — le tunnel doit s'authentifier par clé "
+                    + "(ou par un agent ssh) ; sans cela il restera muet.");
+        }
         List<String> command = buildCommand();
         log.accept("[SSH] Ouverture du tunnel : " + String.join(" ", command));
         try {
@@ -82,6 +86,12 @@ public class SshTunnelService {
             running.set(false);
             log.accept("[SSH] Échec du lancement : " + e.getMessage());
         }
+    }
+
+    /** Force la réouverture : tue le processus courant (même « actif ») puis rouvre. */
+    public synchronized void restart() {
+        stop();
+        start();
     }
 
     /** Ferme le tunnel et arrête le processus OpenSSH. */
