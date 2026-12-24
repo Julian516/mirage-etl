@@ -93,10 +93,16 @@ public class MainFrame extends JFrame {
         setSize(1200, 780);
         setLocationRelativeTo(null);
 
-        // tunnel SSH automatique, puis sondage de santé
+        // tunnel SSH automatique, puis sondage de santé (le tunnel met 1-2 s
+        // à s'établir : on laisse le temps avant la première vérification)
         new Thread(() -> {
             tunnel.startIfEnabled();
             onEdt(() -> statusBar.setTunnel(tunnel.statusLine()));
+            try {
+                Thread.sleep(4000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
             checkHealth();
         }, "mirage-startup").start();
     }
@@ -544,7 +550,25 @@ public class MainFrame extends JFrame {
 
     private void checkHealth() {
         runBackground("Vérification du backend", () -> {
-            JsonNode health = api.health();
+            JsonNode health = null;
+            String lastError = "";
+            for (int attempt = 1; attempt <= 3 && health == null; attempt++) {
+                try {
+                    health = api.health();
+                } catch (ApiException e) {
+                    lastError = e.getMessage();
+                    console.log("Backend pas encore joignable (essai " + attempt + "/3)…");
+                    try {
+                        Thread.sleep(2000);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+            if (health == null) {
+                throw new ApiException(lastError);
+            }
             String postgres = health.path("postgres").asText("?");
             String clickhouse = health.path("clickhouse").asText("?");
             console.log("Backend joignable : PostgreSQL=" + postgres + ", ClickHouse=" + clickhouse);
