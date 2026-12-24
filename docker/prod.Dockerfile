@@ -27,8 +27,12 @@ RUN mvn -q -pl mirage-server -am package -DskipTests
 FROM maven:3.9-eclipse-temurin-21
 
 # Vérification de construction : échoue TÔT (au build) si le socle est
-# anormal, avec un message clair plutôt qu'une erreur runtime.
-RUN java -version
+# anormal. On ouvre aussi les permissions de l'arborescence Java : certains
+# miroirs locaux livrent des images aux droits restreints (root uniquement),
+# ce qui casse l'exécution en tant qu'utilisateur non privilégié (exit 126).
+RUN java -version \
+    && chmod -R a+rX "${JAVA_HOME}" 2>/dev/null \
+    || { echo "ERREUR : arborescence Java introuvable ou inutilisable (JAVA_HOME=${JAVA_HOME})"; exit 1; }
 
 # Client Slurm pour le suivi squeue/sacct (sans lui, seul le suivi par
 # fichiers fonctionne) ; non bloquant si le paquet est indisponible.
@@ -43,5 +47,5 @@ COPY --from=build /workspace/mirage-server/target/mirage-server-*.jar app.jar
 
 USER mirage
 EXPOSE 8085
-# Résolution du java à l'exécution : le même chemin qui a servi au build.
-ENTRYPOINT ["/bin/sh", "-c", "exec \"$(command -v java)\" -XX:MaxRAMPercentage=75 -jar app.jar"]
+# Résolution du java à l'exécution : PATH d'abord, JAVA_HOME en secours.
+ENTRYPOINT ["/bin/sh", "-c", "JAVA=$(command -v java || echo \"${JAVA_HOME:-}/bin/java\"); exec \"$JAVA\" -XX:MaxRAMPercentage=75 -jar app.jar"]
