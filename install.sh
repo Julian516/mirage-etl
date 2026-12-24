@@ -2,19 +2,27 @@
 # ---------------------------------------------------------------------------
 # MIRAGE — installation complète sur le master du cluster (idempotente)
 # Usage : ./install.sh   (depuis le clone du dépôt, n'importe où)
+#
+# AUCUN chemin n'est imposé : tout se règle dans .env (chemins réels de
+# votre cluster). Le compose monte chaque dossier au même chemin dans le
+# conteneur, donc Slurm (hôte) et le backend (conteneur) voient les mêmes
+# fichiers, quel que soit l'endroit que vous choisissez.
+#
 # Ce que fait ce script :
 #   0. prérequis Docker (diagnostic précis : groupe manquant / démon arrêté)
 #   1. met le code à jour (git reset --hard origin/main : les scripts du
 #      dépôt sont canoniques ; le .env local, non versionné, est préservé)
 #   2. crée .env une seule fois (mot de passe PostgreSQL généré automatiquement)
-#   3. crée le chemin canonique /srv/cluster/mirage (lien symbolique) si le
-#      clone est ailleurs — Slurm doit voir les scripts au même chemin que
-#      le conteneur
-#   4. vérifie les binaires (rtgen/rtsort/rcrack/rtdump à copier une fois)
-#   5. déploie la pile (deploy.sh) et teste la santé du backend
+#   3. vérifie que les chemins du .env existent et que les binaires sont là
+#   4. déploie la pile (deploy.sh)
+#   5. teste la santé du backend
 # ---------------------------------------------------------------------------
 set -euo pipefail
 cd "$(dirname "$0")"
+
+env_value() { # env_value FICHIER VARIABLE → valeur (sans le préfixe VARIABLE=)
+    grep -E "^$2=" "$1" 2>/dev/null | head -1 | cut -d= -f2-
+}
 
 echo "[install] prérequis…"
 command -v docker >/dev/null 2>&1 || { echo "ERREUR : docker absent sur ce poste" >&2; exit 1; }
@@ -44,36 +52,34 @@ if [ ! -f .env ]; then
     PASSWORD=$(openssl rand -hex 16 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
     sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$PASSWORD/" .env
     echo "  .env créé avec un mot de passe PostgreSQL généré automatiquement."
-    echo "  À adapter ensuite si besoin (nano .env) : chemins, partition…"
 else
     echo "  .env déjà présent, conservé tel quel."
 fi
+echo "  Les chemins se règlent DANS CE FICHIER (nano .env) : libre choix, ils"
+echo "  doivent simplement exister sur ce poste (résultats, scripts, binaires)."
 
-echo "[install] 3/5 — chemin canonique /srv/cluster/mirage…"
-CANONICAL=/srv/cluster/mirage
-if [ "$(pwd -P)" = "$CANONICAL" ]; then
-    echo "  le clone est déjà au chemin canonique."
-elif [ -e "$CANONICAL" ]; then
-    echo "  $CANONICAL existe déjà — vérifiez qu'il pointe ce clone : $(readlink -f "$CANONICAL" 2>/dev/null || echo "$CANONICAL")"
-else
-    sudo mkdir -p "$(dirname "$CANONICAL")"
-    sudo ln -s "$(pwd -P)" "$CANONICAL"
-    echo "  lien créé : $CANONICAL → $(pwd -P)"
-    echo "  (indispensable : Slurm, côté hôte, doit voir les scripts au même chemin que le conteneur)"
-fi
-
-echo "[install] 4/5 — binaires du moteur…"
-mkdir -p bin
+echo "[install] 3/5 — vérification des chemins et des binaires…"
+for var in MIRAGE_RESULTS_ROOT MIRAGE_ORCHESTRATION_SCRIPTS_DIR MIRAGE_ORCHESTRATION_BIN_DIR; do
+    path=$(env_value .env "$var")
+    [ -n "$path" ] || continue
+    if [ ! -d "$path" ]; then
+        echo "  ATTENTION : $path ($var) n'existe pas sur ce poste — corrigez .env ou créez-le."
+    else
+        echo "  OK : $path ($var)"
+    fi
+done
+BIN_DIR=$(env_value .env MIRAGE_ORCHESTRATION_BIN_DIR)
+BIN_DIR=${BIN_DIR:-/srv/cluster/mirage/bin}
 for tool in rtgen rtsort rcrack rtdump; do
-    if [ ! -x "bin/$tool" ]; then
-        echo "  ATTENTION : bin/$tool absent — copiez les binaires dans $PWD/bin (une seule fois)"
+    if [ ! -x "$BIN_DIR/$tool" ]; then
+        echo "  ATTENTION : $BIN_DIR/$tool absent — copiez les binaires dans $BIN_DIR (une seule fois)"
     fi
 done
 
-echo "[install] 5/5 — déploiement de la pile…"
+echo "[install] 4/5 — déploiement de la pile…"
 bash ./deploy.sh
 
-echo "[install] santé du backend…"
+echo "[install] 5/5 — santé du backend…"
 sleep 3
 curl -s http://localhost:8085/api/health && echo || echo "  (backend encore en démarrage — réessayez : curl http://localhost:8085/api/health)"
 

@@ -6,31 +6,37 @@ déclenché **manuellement via SSH**.
 ## Installation (une seule fois, ou à chaque nouvelle machine)
 
 ```bash
-mkdir -p /srv/cluster/mirage && cd /srv/cluster/mirage
-git clone https://github.com/Julian516/mirage-etl.git .
+git clone https://github.com/Julian516/mirage-etl.git mirage-etl
+cd mirage-etl
 ./install.sh
 ```
 
+Le clone peut vivre **n'importe où** — aucun chemin n'est imposé. Tout se
+règle dans `.env` (chemins réels de votre cluster) :
+
+- `MIRAGE_RESULTS_ROOT` : où sont les campagnes (lecture seule) ;
+- `MIRAGE_ORCHESTRATION_SCRIPTS_DIR` / `…_BIN_DIR` : vos scripts et
+  binaires **existants** — vous pointez vos dossiers actuels, le dépôt
+  fournit les scripts de secours dans `scripts/` si besoin ;
+- le compose monte chaque dossier **au même chemin dans le conteneur** :
+  Slurm (hôte) et le backend (conteneur) voient les mêmes fichiers, quel
+  que soit votre choix.
+
 `install.sh` fait tout, de façon idempotente :
-1. met le code à jour (`git pull`) ;
+1. met le code à jour (`git reset --hard origin/main` — le `.env` local,
+   non versionné, est préservé) ;
 2. crée `.env` **automatiquement** (mot de passe PostgreSQL généré) ;
-3. vérifie les binaires (`bin/rtgen`, `rtsort`, `rcrack`, `rtdump` —
-   à copier **une seule fois** si absents) ;
+3. vérifie que les chemins du `.env` existent et que les binaires
+   (`rtgen`, `rtsort`, `rcrack`, `rtdump`) sont dans le répertoire indiqué ;
 4. déploie (`deploy.sh` : `docker compose -f compose.prod.yml up -d --build`) ;
 5. teste `http://localhost:8085/api/health`.
-
-Les scripts du cluster (`submit-*.sh`, `lib-mirage.sh`, `*.sbatch`,
-`check-campaign.py`, `merge-crack.py`) sont **versionnés dans le dépôt**
-(`scripts/`) : le clone les fournit directement, montés au même chemin
-sur l'hôte et dans le conteneur (`/srv/cluster/mirage/scripts`).
 
 ## Mise à jour (quotidien)
 
 1. Sur le PC : commit + `git push` — la CI vérifie build et tests.
-2. Sur le master : `ssh master 'cd /srv/cluster/mirage && ./install.sh'`
-   (ou simplement `./deploy.sh` si le `.env` et les binaires sont déjà en place).
+2. Sur le master : `cd <votre-clone> && ./install.sh` (ou simplement `./deploy.sh` si le `.env` et les binaires sont déjà en place).
 
-**Rollback** : `ssh master 'cd /srv/cluster/mirage && git checkout <commit> && ./deploy.sh'`.
+**Rollback** : `cd <votre-clone> && git checkout <commit> && ./deploy.sh`.
 
 ## Ce qui tourne sur le master
 

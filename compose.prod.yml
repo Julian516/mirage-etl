@@ -33,13 +33,14 @@ services:
     ports:
       - "127.0.0.1:8085:8085"
     volumes:
-      - mirage-workspace:/srv/cluster/mirage/workspace
-      # Les scripts du cluster (versionnés dans le dépôt) et les binaires
-      # rtgen/rtsort/rcrack/rtdump : montés au même chemin sur l'hôte et dans
-      # le conteneur, pour que sbatch (côté master) et le backend (conteneur)
-      # voient les mêmes fichiers.
-      - ./scripts:/srv/cluster/mirage/scripts:ro
-      - ./bin:/srv/cluster/mirage/bin:ro
+      # Chaque dossier du cluster est monté AU MÊME CHEMIN dans le conteneur
+      # (valeur du .env identique des deux côtés) : ainsi Slurm, côté hôte,
+      # et le backend, dans le conteneur, voient exactement les mêmes fichiers.
+      # Vous choisissez librement les chemins dans .env — rien n'est imposé.
+      - ${MIRAGE_RESULTS_ROOT:-/srv/cluster/results}:${MIRAGE_RESULTS_ROOT:-/srv/cluster/results}:ro
+      - ${MIRAGE_WORKSPACE:-/srv/cluster/mirage/workspace}:${MIRAGE_WORKSPACE:-/srv/cluster/mirage/workspace}
+      - ${MIRAGE_ORCHESTRATION_SCRIPTS_DIR:-/srv/cluster/mirage/scripts}:${MIRAGE_ORCHESTRATION_SCRIPTS_DIR:-/srv/cluster/mirage/scripts}:ro
+      - ${MIRAGE_ORCHESTRATION_BIN_DIR:-/srv/cluster/mirage/bin}:${MIRAGE_ORCHESTRATION_BIN_DIR:-/srv/cluster/mirage/bin}:ro
       # Suivi Slurm en direct : configuration et authentification du cluster.
       # Adapter les chemins à votre installation (sinon le suivi par fichiers
       # des campagnes reste pleinement fonctionnel).
@@ -99,6 +100,5 @@ services:
       retries: 12
 
 volumes:
-  mirage-workspace:
   pg-data:
   ch-data:
