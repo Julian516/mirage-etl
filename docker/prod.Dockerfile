@@ -25,6 +25,12 @@ RUN mvn -q -pl mirage-server -am package -DskipTests
 # Étape 2 : exécution
 FROM eclipse-temurin:21-jre
 
+# Chemin Java explicite : le lancement du conteneur ne dépend plus du PATH
+# hérité de l'image de base (certains démons perdent cet environnement lors
+# de l'override utilisateur).
+ENV JAVA_HOME=/opt/java/openjdk \
+    PATH=/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
 # Client Slurm pour le suivi squeue/sacct (sans lui, seul le suivi par
 # fichiers fonctionne) ; non bloquant si le paquet est indisponible.
 RUN apt-get update \
@@ -38,4 +44,4 @@ COPY --from=build /workspace/mirage-server/target/mirage-server-*.jar app.jar
 
 USER mirage
 EXPOSE 8085
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
+ENTRYPOINT ["/opt/java/openjdk/bin/java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
