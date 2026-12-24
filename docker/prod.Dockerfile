@@ -26,13 +26,18 @@ RUN mvn -q -pl mirage-server -am package -DskipTests
 # Étape 2 : exécution — même socle que le build : java garanti présent
 FROM maven:3.9-eclipse-temurin-21
 
-# Vérification de construction : échoue TÔT (au build) si le socle est
-# anormal. On ouvre aussi les permissions de l'arborescence Java : certains
-# miroirs locaux livrent des images aux droits restreints (root uniquement),
-# ce qui casse l'exécution en tant qu'utilisateur non privilégié (exit 126).
-RUN java -version \
-    && chmod -R a+rX "${JAVA_HOME}" 2>/dev/null \
-    || { echo "ERREUR : arborescence Java introuvable ou inutilisable (JAVA_HOME=${JAVA_HOME})"; exit 1; }
+# Résolution du java AU BUILD (l'étape de build l'a déjà utilisé avec
+# succès) : le chemin absolu est figé dans un script d'entrée statique.
+# Le conteneur ne cherche plus rien à l'exécution (certains miroirs livrent
+# des socles sans PATH ni JAVA_HOME corrects). Les permissions de
+# l'arborescence Java sont ouvertes pour l'exécution non privilégiée.
+RUN JAVA_BIN="$(command -v java || echo "${JAVA_HOME:-}/bin/java")" \
+    && if [ ! -x "$JAVA_BIN" ]; then JAVA_BIN="$(find / -name java -type f -executable 2>/dev/null | head -1)"; fi \
+    && if [ -z "$JAVA_BIN" ] || [ ! -x "$JAVA_BIN" ]; then echo "ERREUR : java introuvable dans le socle"; exit 1; fi \
+    && echo "java résolu : $JAVA_BIN" \
+    && chmod -R a+rX "$(dirname "$(dirname "$JAVA_BIN")")" 2>/dev/null || true \
+    && printf '#!/bin/sh\nexec "%s" -XX:MaxRAMPercentage=75 -jar /app/app.jar\n' "$JAVA_BIN" > /usr/local/bin/mirage-entry \
+    && chmod 755 /usr/local/bin/mirage-entry
 
 # Client Slurm pour le suivi squeue/sacct (sans lui, seul le suivi par
 # fichiers fonctionne) ; non bloquant si le paquet est indisponible.
@@ -47,5 +52,4 @@ COPY --from=build /workspace/mirage-server/target/mirage-server-*.jar app.jar
 
 USER mirage
 EXPOSE 8085
-# Résolution du java à l'exécution : PATH d'abord, JAVA_HOME en secours.
-ENTRYPOINT ["/bin/sh", "-c", "JAVA=$(command -v java || echo \"${JAVA_HOME:-}/bin/java\"); exec \"$JAVA\" -XX:MaxRAMPercentage=75 -jar app.jar"]
+ENTRYPOINT ["/usr/local/bin/mirage-entry"]
