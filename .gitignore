@@ -1,4 +1,9 @@
-scripts/
+# Les scripts du cluster sont versionnés (nécessaires à l'installation du master),
+# sauf les données et journaux locaux :
+scripts/__pycache__/
+scripts/session-*.md
+scripts/MIRAGE_donnees_corrigees/
+scripts/MIRAGE_donnees_corrigees.zip
 .idea/
 *.iml
 target/

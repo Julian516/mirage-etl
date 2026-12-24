@@ -1,26 +1,34 @@
 # Déploiement sur le master du cluster
 
 Organisation retenue : **clone + build sur le master**, déploiement
-déclenché **manuellement via SSH et `deploy.sh`** (pas de CD automatique).
+déclenché **manuellement via SSH**.
 
-## Une seule fois sur le master
+## Installation (une seule fois, ou à chaque nouvelle machine)
 
 ```bash
 mkdir -p /srv/cluster/mirage && cd /srv/cluster/mirage
-git clone <url-du-depot> .
-cp .env.example .env            # puis adapter : chemins, mots de passe, partition…
-# copier les scripts du cluster (submit-*.sh, lib-mirage.sh, *.sbatch) :
-#   ils vivent dans /srv/cluster/mirage/scripts (MIRAGE_ORCHESTRATION_SCRIPTS_DIR)
-#   et les binaires rtgen/rtsort/rcrack/rtdump dans /srv/cluster/mirage/bin
-./deploy.sh
+git clone https://github.com/Julian516/mirage-etl.git .
+./install.sh
 ```
 
-`deploy.sh` : `git pull --ff-only` puis `docker compose -f compose.prod.yml up -d --build`.
+`install.sh` fait tout, de façon idempotente :
+1. met le code à jour (`git pull`) ;
+2. crée `.env` **automatiquement** (mot de passe PostgreSQL généré) ;
+3. vérifie les binaires (`bin/rtgen`, `rtsort`, `rcrack`, `rtdump` —
+   à copier **une seule fois** si absents) ;
+4. déploie (`deploy.sh` : `docker compose -f compose.prod.yml up -d --build`) ;
+5. teste `http://localhost:8085/api/health`.
+
+Les scripts du cluster (`submit-*.sh`, `lib-mirage.sh`, `*.sbatch`,
+`check-campaign.py`, `merge-crack.py`) sont **versionnés dans le dépôt**
+(`scripts/`) : le clone les fournit directement, montés au même chemin
+sur l'hôte et dans le conteneur (`/srv/cluster/mirage/scripts`).
 
 ## Mise à jour (quotidien)
 
 1. Sur le PC : commit + `git push` — la CI vérifie build et tests.
-2. Sur le master : `ssh master 'cd /srv/cluster/mirage && ./deploy.sh'`.
+2. Sur le master : `ssh master 'cd /srv/cluster/mirage && ./install.sh'`
+   (ou simplement `./deploy.sh` si le `.env` et les binaires sont déjà en place).
 
 **Rollback** : `ssh master 'cd /srv/cluster/mirage && git checkout <commit> && ./deploy.sh'`.
 

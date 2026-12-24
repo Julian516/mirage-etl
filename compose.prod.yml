@@ -34,6 +34,12 @@ services:
       - "127.0.0.1:8085:8085"
     volumes:
       - mirage-workspace:/srv/cluster/mirage/workspace
+      # Les scripts du cluster (versionnés dans le dépôt) et les binaires
+      # rtgen/rtsort/rcrack/rtdump : montés au même chemin sur l'hôte et dans
+      # le conteneur, pour que sbatch (côté master) et le backend (conteneur)
+      # voient les mêmes fichiers.
+      - ./scripts:/srv/cluster/mirage/scripts:ro
+      - ./bin:/srv/cluster/mirage/bin:ro
       # Suivi Slurm en direct : configuration et authentification du cluster.
       # Adapter les chemins à votre installation (sinon le suivi par fichiers
       # des campagnes reste pleinement fonctionnel).
