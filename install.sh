@@ -77,6 +77,13 @@ for tool in rtgen rtsort rcrack rtdump; do
 done
 
 echo "[install] 4/5 — déploiement de la pile…"
+# l'espace de travail appartient à l'identité du conteneur (compte mirage)
+UID_CTR=$(env_value .env MIRAGE_UID); UID_CTR=${UID_CTR:-1000}
+GID_CTR=$(env_value .env MIRAGE_GID); GID_CTR=${GID_CTR:-1000}
+mkdir -p workspace
+sudo chown -R "$UID_CTR:$GID_CTR" workspace 2>/dev/null \
+    || chown -R "$UID_CTR:$GID_CTR" workspace 2>/dev/null \
+    || echo "  ATTENTION : impossible de donner workspace/ au conteneur ($UID_CTR:$GID_CTR)"
 bash ./deploy.sh
 
 echo "[install] 5/5 — santé du backend…"
