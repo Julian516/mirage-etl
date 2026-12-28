@@ -81,7 +81,26 @@ class SlurmServiceTest {
         assertFalse(report.live());
         assertEquals(4, report.jobs().size());
         assertTrue(report.jobs().stream().noneMatch(SlurmJob::live));
-        assertTrue(report.message().contains("Slurm indisponible"));
+        assertTrue(report.message().contains("états issus des fichiers"), report.message());
+    }
+
+    @Test
+    void sacctIndisponibleNEmpechePasLEtatDeLaFile(@TempDir Path tempDir) throws Exception {
+        // squeue répond, sacct échoue (slurmdbd désactivé) : l'état de la
+        // file d'attente doit quand même enrichir les jobs
+        Path squeue = writeFakeCommand(tempDir, "squeue", "197|RUNNING");
+        SlurmProperties properties = new SlurmProperties(
+                true, false, squeue.toString(),
+                tempDir.resolve("introuvable").toString(), "sbatch", "", 5);
+        SlurmService service = new SlurmService(scanService(), properties);
+
+        SlurmService.SlurmReport report = service.report(TestData.SHA_CAMPAIGN);
+
+        assertTrue(report.live(), report.message());
+        assertTrue(report.message().contains("file d'attente"), report.message());
+        assertTrue(report.message().contains("slurmdbd"), report.message());
+        SlurmJob gen = report.jobs().stream().filter(j -> j.jobId() == 197L).findFirst().orElseThrow();
+        assertEquals("RUNNING", gen.state());
     }
 
     @Test

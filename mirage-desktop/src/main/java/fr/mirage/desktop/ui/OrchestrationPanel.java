@@ -25,18 +25,20 @@ public class OrchestrationPanel extends JPanel {
     /** Paramètres de génération saisis par l'utilisateur. */
     public record GenerateParams(String profile, String algorithm, String charset, int minLength, int maxLength,
                                  int index, int chainLength, long chainsPerWorker,
-                                 int threads, int workers) {
+                                 int threads, int workers, String timeLimit) {
     }
 
     /** Actions câblées par MainFrame. */
     public interface Actions {
         void generate(GenerateParams params);
 
-        void sort(String campaignId, int threads);
+        void sort(String campaignId, int threads, String timeLimit);
 
-        void crack(String campaignId, String corpus, int threads);
+        void crack(String campaignId, String corpus, int threads, String timeLimit);
 
         void report(String campaignId);
+
+        void clean(String campaignId);
     }
 
     private final JComboBox<String> profile = new JComboBox<>(new String[]{
@@ -55,6 +57,8 @@ public class OrchestrationPanel extends JPanel {
     private final JSpinner threads = new JSpinner(new SpinnerNumberModel(4, 1, 64, 1));
     private final JSpinner workers = new JSpinner(new SpinnerNumberModel(7, 1, 256, 1));
     private final JTextField corpus = new JTextField(18);
+    private final JComboBox<String> timeLimit = new JComboBox<>(new String[]{
+            "30 min", "2 h", "4 h", "8 h", "16 h", "24 h", "48 h", "96 h", "128 h"});
 
     private final JLabel campaignLabel = new JLabel("Aucune campagne pilotée");
     private final JLabel genJobLabel = new JLabel("Génération : —");
@@ -65,9 +69,10 @@ public class OrchestrationPanel extends JPanel {
 
     private Actions actions = new Actions() {
         @Override public void generate(GenerateParams params) { }
-        @Override public void sort(String campaignId, int threads) { }
-        @Override public void crack(String campaignId, String corpus, int threads) { }
+        @Override public void sort(String campaignId, int threads, String timeLimit) { }
+        @Override public void crack(String campaignId, String corpus, int threads, String timeLimit) { }
         @Override public void report(String campaignId) { }
+        @Override public void clean(String campaignId) { }
     };
 
     private String campaignId;
@@ -101,29 +106,33 @@ public class OrchestrationPanel extends JPanel {
         addFormRow(content, c, 8, "Chaînes par worker :", chainsPerWorker);
         addFormRow(content, c, 9, "Threads par worker :", threads);
         addFormRow(content, c, 10, "Workers :", workers);
+        addFormRow(content, c, 11, "Limite de temps :", timeLimit);
+        timeLimit.setSelectedItem("24 h");
+        timeLimit.setToolTipText("Limite Slurm de chaque étape (génération, tri, crackage) — "
+                + "choisissez assez large pour le crackage argon2.");
 
-        c.gridy = 11;
+        c.gridy = 12;
         c.gridx = 0;
         c.gridwidth = 3;
         JButton generate = bigButton("1. GÉNÉRER — créer la campagne et soumettre");
         generate.addActionListener(e -> actions.generate(readParams()));
         content.add(generate, c);
 
-        c.gridy = 12;
+        c.gridy = 13;
         c.gridx = 0;
         c.gridwidth = 3;
         JLabel stepsTitle = new JLabel("Étapes suivantes (campagne courante)");
         stepsTitle.setFont(stepsTitle.getFont().deriveFont(Font.BOLD));
         content.add(stepsTitle, c);
 
-        c.gridy = 13;
-        content.add(campaignLabel, c);
         c.gridy = 14;
+        content.add(campaignLabel, c);
+        c.gridy = 15;
         JButton sort = bigButton("2. TRIER");
-        sort.addActionListener(e -> actions.sort(campaignId, spinnerInt(threads)));
+        sort.addActionListener(e -> actions.sort(campaignId, spinnerInt(threads), selectedTimeLimit()));
         content.add(sort, c);
 
-        c.gridy = 15;
+        c.gridy = 16;
         c.gridwidth = 1;
         content.add(new JLabel("Corpus (fichier de cibles) :"), c);
         c.gridx = 1;
@@ -134,18 +143,25 @@ public class OrchestrationPanel extends JPanel {
         c.gridx = 0;
         c.weightx = 0;
 
-        c.gridy = 16;
+        c.gridy = 17;
         c.gridwidth = 3;
         JButton crack = bigButton("3. CRACKER");
-        crack.addActionListener(e -> actions.crack(campaignId, corpus.getText().trim(), spinnerInt(threads)));
+        crack.addActionListener(e -> actions.crack(campaignId, corpus.getText().trim(), spinnerInt(threads), selectedTimeLimit()));
         content.add(crack, c);
 
-        c.gridy = 17;
+        c.gridy = 18;
         JButton report = bigButton("4. RAPPORT — finaliser (check + fusion)");
         report.addActionListener(e -> actions.report(campaignId));
         content.add(report, c);
 
-        c.gridy = 18;
+        c.gridy = 19;
+        JButton clean = new JButton("Nettoyer le crackage");
+        clean.setToolTipText("Supprime les sorties du crackage (résultats, checkpoint, journaux) "
+                + "pour resoumettre proprement après une interruption");
+        clean.addActionListener(e -> actions.clean(campaignId));
+        content.add(clean, c);
+
+        c.gridy = 20;
         content.add(modeLabel, c);
 
         JPanel jobs = new JPanel(new FlowLayout(FlowLayout.LEFT));
@@ -156,7 +172,7 @@ public class OrchestrationPanel extends JPanel {
         jobs.add(crackJobLabel);
         jobs.add(new JLabel("  |  "));
         jobs.add(reportLabel);
-        c.gridy = 19;
+        c.gridy = 21;
         content.add(jobs, c);
 
         add(content, BorderLayout.NORTH);
@@ -189,7 +205,22 @@ public class OrchestrationPanel extends JPanel {
                 (String) charset.getSelectedItem(),
                 spinnerInt(minLength), spinnerInt(maxLength), spinnerInt(index),
                 spinnerInt(chainLength), spinnerLong(chainsPerWorker),
-                spinnerInt(threads), spinnerInt(workers));
+                spinnerInt(threads), spinnerInt(workers), selectedTimeLimit());
+    }
+
+    /** Valeur Slurm de la limite choisie (HH:MM:SS). */
+    private String selectedTimeLimit() {
+        return switch ((String) timeLimit.getSelectedItem()) {
+            case "30 min" -> "00:30:00";
+            case "2 h" -> "02:00:00";
+            case "4 h" -> "04:00:00";
+            case "8 h" -> "08:00:00";
+            case "16 h" -> "16:00:00";
+            case "48 h" -> "48:00:00";
+            case "96 h" -> "96:00:00";
+            case "128 h" -> "128:00:00";
+            default -> "24:00:00";
+        };
     }
 
     private static int spinnerInt(JSpinner spinner) {

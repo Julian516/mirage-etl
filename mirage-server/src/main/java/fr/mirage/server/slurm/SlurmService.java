@@ -61,33 +61,58 @@ public class SlurmService {
         if (!properties.enabled()) {
             return new SlurmReport(jobs, false, "Interrogation Slurm désactivée — états issus des fichiers de campagne");
         }
+        // squeue et sacct sont interrogés SÉPARÉMENT : la comptabilité
+        // (sacct) peut être désactivée (slurmdbd absent) sans priver la
+        // file d'attente (squeue) de son enrichissement.
+        Map<Long, String> queue = Map.of();
+        String queueMessage = "";
         try {
-            Map<Long, String> queue = SqueueOutputParser.parse(runSqueue(jobs));
-            Map<Long, SacctOutputParser.SacctEntry> accounting = SacctOutputParser.parse(runSacct(jobs));
-            List<SlurmJob> enriched = new ArrayList<>(jobs.size());
-            for (SlurmJob job : jobs) {
-                String state = queue.get(job.jobId());
-                SacctOutputParser.SacctEntry entry = accounting.get(job.jobId());
-                if (entry != null) {
-                    enriched.add(job.withLiveState(
-                            state != null ? state : entry.state(),
-                            entry.elapsedSeconds(),
-                            entry.exitCode()));
-                } else if (state != null) {
-                    enriched.add(job.withLiveState(state, null, null));
-                } else {
-                    enriched.add(job);
-                }
-            }
-            boolean live = !queue.isEmpty() || !accounting.isEmpty();
-            return new SlurmReport(enriched, live,
-                    live ? "États Slurm relevés en direct (squeue/sacct)"
-                            : "Slurm joignable mais jobs hors file et sans comptabilité — états issus des fichiers");
+            queue = SqueueOutputParser.parse(runSqueue(jobs));
         } catch (IOException e) {
-            log.info("Slurm indisponible pour {} : {}", campaignId, e.getMessage());
-            return new SlurmReport(jobs, false,
-                    "Slurm indisponible (" + e.getMessage() + ") — états issus des fichiers de campagne");
+            log.info("squeue indisponible pour {} : {}", campaignId, e.getMessage());
         }
+        Map<Long, SacctOutputParser.SacctEntry> accounting = Map.of();
+        String accountingMessage = "";
+        try {
+            accounting = SacctOutputParser.parse(runSacct(jobs));
+        } catch (IOException e) {
+            accountingMessage = "comptabilité Slurm (slurmdbd) indisponible";
+            log.info("sacct indisponible pour {} : {}", campaignId, e.getMessage());
+        }
+
+        List<SlurmJob> enriched = new ArrayList<>(jobs.size());
+        for (SlurmJob job : jobs) {
+            String state = queue.get(job.jobId());
+            SacctOutputParser.SacctEntry entry = accounting.get(job.jobId());
+            if (entry != null) {
+                enriched.add(job.withLiveState(
+                        state != null ? state : entry.state(),
+                        entry.elapsedSeconds(),
+                        entry.exitCode()));
+            } else if (state != null) {
+                enriched.add(job.withLiveState(state, null, null));
+            } else {
+                enriched.add(job);
+            }
+        }
+        boolean live = !queue.isEmpty() || !accounting.isEmpty();
+        StringBuilder message = new StringBuilder();
+        if (live) {
+            message.append("États Slurm relevés en direct");
+            if (queue.isEmpty() && !accounting.isEmpty()) {
+                message.append(" (comptabilité)");
+            } else if (!queue.isEmpty() && accounting.isEmpty()) {
+                message.append(" (file d'attente)");
+            }
+            if (!accountingMessage.isEmpty()) {
+                message.append(" ; ").append(accountingMessage);
+            }
+        } else if (!accountingMessage.isEmpty()) {
+            message.append(accountingMessage).append(" — états issus des fichiers de campagne");
+        } else {
+            message.append("Slurm joignable mais jobs hors file et sans comptabilité — états issus des fichiers");
+        }
+        return new SlurmReport(enriched, live, message.toString());
     }
 
     /**
@@ -132,11 +157,12 @@ public class SlurmService {
 
     /** Exécute une commande avec délai maximal et restitue sa sortie. */
     private String run(List<String> command) throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
+        // locale explicite : évite les avertissements LC_ALL des commandes Slurm
+        builder.environment().put("LC_ALL", "C");
         Process process;
         try {
-            process = new ProcessBuilder(command)
-                    .redirectErrorStream(true)
-                    .start();
+            process = builder.start();
         } catch (IOException e) {
             throw new IOException("commande introuvable : " + command.get(0));
         }

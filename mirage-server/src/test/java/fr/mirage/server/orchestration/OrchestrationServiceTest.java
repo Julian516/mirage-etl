@@ -34,7 +34,7 @@ class OrchestrationServiceTest {
 
     private static OrchestrationService.CampaignRequest request() {
         return new OrchestrationService.CampaignRequest(
-                "rcng-extended", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7);
+                "rcng-extended", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7, null);
     }
 
     @Test
@@ -73,14 +73,14 @@ class OrchestrationServiceTest {
         OrchestrationService service = service(resultsRoot);
         String campaignId = service.generate(request()).campaignId();
 
-        OrchestrationService.StepResult sort = service.sort(campaignId, null);
+        OrchestrationService.StepResult sort = service.sort(campaignId, null, "04:00:00");
         assertTrue(sort.simulated());
         assertEquals(90_101L, sort.jobId());
         Path dir = resultsRoot.resolve("campaigns").resolve(campaignId);
         assertEquals("90101", Files.readString(dir.resolve("slurm-sort-id")).trim());
         assertEquals("PREPARED", Files.readString(dir.resolve("status-sort")).trim());
 
-        OrchestrationService.StepResult crack = service.crack(campaignId, "references.txt", 4);
+        OrchestrationService.StepResult crack = service.crack(campaignId, "references.txt", 4, "04:00:00");
         assertEquals(90_201L, crack.jobId());
 
         OrchestrationService.StepResult report = service.report(campaignId);
@@ -103,16 +103,16 @@ class OrchestrationServiceTest {
         OrchestrationService service = service(Path.of("/tmp"));
 
         assertThrows(IllegalArgumentException.class, () -> service.generate(
-                new OrchestrationService.CampaignRequest("rcng-extended", "sha256", "loweralpha", 8, 5, 0, 100, 700L, 4, 7)),
+                new OrchestrationService.CampaignRequest("rcng-extended", "sha256", "loweralpha", 8, 5, 0, 100, 700L, 4, 7, null)),
                 "min > max refusé");
         assertThrows(IllegalArgumentException.class, () -> service.generate(
-                new OrchestrationService.CampaignRequest("rcng-extended", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 99)),
+                new OrchestrationService.CampaignRequest("rcng-extended", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 99, null)),
                 "workers au-delà du maximum");
         assertThrows(IllegalArgumentException.class, () -> service.generate(
-                new OrchestrationService.CampaignRequest("rcng-extended", "sha 256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7)),
+                new OrchestrationService.CampaignRequest("rcng-extended", "sha 256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7, null)),
                 "algorithme invalide");
         assertThrows(IllegalArgumentException.class, () -> service.generate(
-                new OrchestrationService.CampaignRequest("autre-outil", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7)),
+                new OrchestrationService.CampaignRequest("autre-outil", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7, null)),
                 "profil inconnu refusé");
     }
 
@@ -121,7 +121,7 @@ class OrchestrationServiceTest {
         OrchestrationService service = service(resultsRoot);
 
         OrchestrationService.StepResult result = service.generate(new OrchestrationService.CampaignRequest(
-                "rainbow", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7));
+                "rainbow", "sha256", "loweralpha", 5, 5, 0, 100, 700L, 4, 7, null));
 
         assertTrue(result.message().contains("rainbow"));
         Path dir = resultsRoot.resolve("campaigns").resolve(result.campaignId());
@@ -185,6 +185,63 @@ class OrchestrationServiceTest {
         OrchestrationService.StepResult result = service.report("job-9_test");
         assertTrue(result.message().contains("INVALID"), result.message());
         assertTrue(result.message().contains("exit 1"), result.message());
+    }
+
+    @Test
+    void valideLaLimiteDeTemps() {
+        OrchestrationService service = service(Path.of("/tmp"));
+
+        // formats invalides refusés
+        assertThrows(IllegalArgumentException.class, () -> service.generate(
+                new OrchestrationService.CampaignRequest("rcng-extended", "sha256", "loweralpha",
+                        5, 5, 0, 100, 700L, 4, 7, "4 heures")), "format libre refusé");
+        assertThrows(IllegalArgumentException.class, () -> service.generate(
+                new OrchestrationService.CampaignRequest("rcng-extended", "sha256", "loweralpha",
+                        5, 5, 0, 100, 700L, 4, 7, "04:00")), "HH:MM refusé (HH:MM:SS attendu)");
+        // plafond 168 h dépassé
+        assertThrows(IllegalArgumentException.class, () -> service.generate(
+                new OrchestrationService.CampaignRequest("rcng-extended", "sha256", "loweralpha",
+                        5, 5, 0, 100, 700L, 4, 7, "7-00:00:01")), "au-delà de 168 h refusé");
+    }
+
+    @Test
+    void convertitLesLimitesDeTemps() {
+        assertEquals(14400, OrchestrationService.timeLimitSeconds("04:00:00"));
+        assertEquals(93784, OrchestrationService.timeLimitSeconds("1-02:03:04"));
+        assertEquals(3600, OrchestrationService.timeLimitSeconds("01:00:00"));
+    }
+
+    @Test
+    void leNettoyageNeSupprimeQueLesSortiesDuCrackage(@TempDir Path resultsRoot) throws Exception {
+        OrchestrationService service = service(resultsRoot);
+        String campaignId = service.generate(request()).campaignId();
+        Path dir = resultsRoot.resolve("campaigns").resolve(campaignId);
+
+        // simuler des sorties de crackage (checkpoint, résultats, journaux) + un fichier ailleurs
+        Path crack = dir.resolve("crack");
+        Files.createDirectories(crack.resolve("worker-0"));
+        Files.writeString(crack.resolve("worker-0").resolve("results.csv"), "row,status\n1,found\n");
+        Files.writeString(crack.resolve("worker-0").resolve("results.csv.state"), "rt-corpus-v1\n");
+        Files.writeString(crack.resolve("worker-0").resolve("rcrack.log"), "trace\n");
+        Files.writeString(crack.resolve("results.csv"), "row,status\n");
+        Files.writeString(dir.resolve("metadata.json.annexe"), "à conserver");
+
+        List<String> deleted = service.clean(campaignId);
+
+        assertTrue(deleted.stream().anyMatch(f -> f.contains("crack/worker-0/results.csv")), deleted.toString());
+        assertTrue(deleted.stream().anyMatch(f -> f.contains("results.csv.state")), deleted.toString());
+        assertTrue(deleted.stream().anyMatch(f -> f.contains("rcrack.log")), deleted.toString());
+        assertTrue(Files.isRegularFile(dir.resolve("metadata.json.annexe")), "hors de crack/ : intact");
+        assertTrue(Files.isRegularFile(dir.resolve("metadata.json")), "metadata.json intact");
+        assertTrue(Files.isDirectory(crack), "le dossier crack/ est conservé");
+        assertFalse(Files.isRegularFile(crack.resolve("worker-0").resolve("results.csv")));
+    }
+
+    @Test
+    void leNettoyageSansSortiesRepondProprement(@TempDir Path resultsRoot) throws Exception {
+        OrchestrationService service = service(resultsRoot);
+        String campaignId = service.generate(request()).campaignId();
+        assertTrue(service.clean(campaignId).isEmpty());
     }
 
     @Test

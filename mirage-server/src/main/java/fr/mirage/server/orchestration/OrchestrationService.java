@@ -59,7 +59,8 @@ public class OrchestrationService {
             Integer chainLength,
             Long chainsPerWorker,
             Integer threads,
-            Integer workers) {
+            Integer workers,
+            String timeLimit) {
 
         /** Profil normalisé (rcng-extended par défaut). */
         public String profile() {
@@ -148,8 +149,9 @@ public class OrchestrationService {
     /** Étape 1 : création de la campagne + soumission de la génération. */
     public StepResult generate(CampaignRequest request) throws IOException {
         validate(request);
+        String timeLimit = resolveTimeLimit(request.timeLimit());
         if (simulation()) {
-            return request.rainbow() ? simulateRainbowGenerate(request) : simulateGenerate(request);
+            return request.rainbow() ? simulateRainbowGenerate(request, timeLimit) : simulateGenerate(request, timeLimit);
         }
         String script = request.rainbow() ? rainbowScript() : script("submit-rainbow.sh");
         String output = run(List.of(
@@ -159,7 +161,7 @@ public class OrchestrationService {
                         String.valueOf(request.index()), String.valueOf(request.chainLength()),
                         String.valueOf(request.chainsPerWorker()),
                         String.valueOf(request.threads()), String.valueOf(request.workers())),
-                slurmEnv(), properties.timeoutSeconds());
+                slurmEnv(timeLimit), properties.timeoutSeconds());
         String campaign = lineValue(output, "Campagne :");
         Long jobId = longValue(output, "Slurm ID :");
         if (campaign == null) {
@@ -167,12 +169,14 @@ public class OrchestrationService {
         }
         scanService.invalidate(campaign);
         return new StepResult(campaign, jobId,
-                "Campagne " + campaign + " créée (" + request.profile() + "), génération soumise", false);
+                "Campagne " + campaign + " créée (" + request.profile() + "), génération soumise — limite "
+                        + timeLimit, false);
     }
 
     /** Étape 2 : tri des tables. */
-    public StepResult sort(String campaignId, Integer threads) throws IOException {
+    public StepResult sort(String campaignId, Integer threads, String timeLimit) throws IOException {
         Path dir = requireCampaign(campaignId);
+        String resolvedLimit = resolveTimeLimit(timeLimit);
         if (simulation()) {
             return simulateStep(dir, campaignId, "sort", 90_100);
         }
@@ -181,13 +185,15 @@ public class OrchestrationService {
         if (threads != null) {
             command.add(String.valueOf(threads));
         }
-        Long jobId = longValue(run(command, slurmEnv(), properties.timeoutSeconds()), "Slurm ID :");
-        return new StepResult(campaignId, jobId, "Tri soumis", false);
+        Long jobId = longValue(run(command, slurmEnv(resolvedLimit), properties.timeoutSeconds()), "Slurm ID :");
+        return new StepResult(campaignId, jobId, "Tri soumis — limite " + resolvedLimit, false);
     }
 
     /** Étape 3 : crackage du corpus. */
-    public StepResult crack(String campaignId, String corpusPath, Integer threads) throws IOException {
+    public StepResult crack(String campaignId, String corpusPath, Integer threads, String timeLimit) throws IOException {
         Path dir = requireCampaign(campaignId);
+        String resolvedLimit = resolveTimeLimit(timeLimit);
+        String warning = corpusWarning(dir, corpusPath);
         if (simulation()) {
             return simulateStep(dir, campaignId, "crack", 90_200);
         }
@@ -199,8 +205,9 @@ public class OrchestrationService {
                 command.add(String.valueOf(threads));
             }
         }
-        Long jobId = longValue(run(command, slurmEnv(), properties.timeoutSeconds()), "Slurm ID :");
-        return new StepResult(campaignId, jobId, "Crackage soumis", false);
+        Long jobId = longValue(run(command, slurmEnv(resolvedLimit), properties.timeoutSeconds()), "Slurm ID :");
+        return new StepResult(campaignId, jobId,
+                "Crackage soumis — limite " + resolvedLimit + (warning.isEmpty() ? "" : " · " + warning), false);
     }
 
     /** Étape 4 : rapport (exécution directe côté cluster : check-campaign.py + merge-crack.py). */
@@ -217,12 +224,129 @@ public class OrchestrationService {
         // lever une exception (le statut est écrit dans les fichiers).
         CommandResult result = runAllowFailure(
                 List.of(script("submit-report.sh"), dir.toString()),
-                slurmEnv(), Math.max(properties.timeoutSeconds(), 120));
+                slurmEnv(properties.timeLimit()), Math.max(properties.timeoutSeconds(), 120));
         String status = lineValue(result.output(), "Statut   :");
         return new StepResult(campaignId, null,
                 "Rapport terminé" + (status != null ? " : " + status : "")
                         + (result.exitCode() != 0 ? " (check-campaign.py exit " + result.exitCode() + ")" : ""),
                 false);
+    }
+
+    /** Nettoyage des sorties du crackage (resoumission propre après interruption). */
+    public List<String> clean(String campaignId) throws IOException {
+        Path dir = requireCampaign(campaignId);
+        Path crack = dir.resolve("crack");
+        List<String> deleted = new ArrayList<>();
+        if (Files.isDirectory(crack)) {
+            try (var stream = Files.walk(crack)) {
+                for (Path file : stream.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    if (Files.isRegularFile(file)) {
+                        Files.delete(file);
+                        deleted.add(dir.relativize(file).toString());
+                    }
+                }
+            }
+            // sous-dossiers vides (worker-*) de crack/
+            try (var stream = Files.list(crack)) {
+                for (Path entry : stream.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    if (Files.isDirectory(entry)) {
+                        try {
+                            Files.delete(entry);
+                        } catch (java.nio.file.DirectoryNotEmptyException ignored) {
+                            // dossier non vide : conservé
+                        }
+                    }
+                }
+            }
+        }
+        return deleted;
+    }
+
+    /**
+     * Avertit si le corpus fourni ne correspond plus au checkpoint
+     * enregistré (changement de corpus après une première tentative) : la
+     * reprise --resume partirait d'un état incohérent.
+     */
+    private String corpusWarning(Path dir, String corpusPath) {
+        if (corpusPath == null || corpusPath.isBlank()) {
+            return "";
+        }
+        Path corpus = Path.of(corpusPath);
+        if (!Files.isRegularFile(corpus)) {
+            return "";
+        }
+        try {
+            fr.mirage.common.model.CampaignMetadata metadata = fr.mirage.common.io.CampaignMetadataReader
+                    .readIfPresent(dir).orElse(null);
+            if (metadata == null || metadata.corpus() == null || metadata.corpus().sha256() == null) {
+                return "";
+            }
+            String sha = sha256(corpus);
+            if (!metadata.corpus().sha256().equalsIgnoreCase(sha)
+                    && Files.isRegularFile(dir.resolve("crack/worker-0/results.csv.state"))) {
+                return "le corpus ne correspond plus au checkpoint enregistré — pensez à nettoyer le crackage";
+            }
+        } catch (IOException e) {
+            return "";
+        }
+        return "";
+    }
+
+    // ---------------------------------------------------------------- temps
+
+    private static final java.util.regex.Pattern TIME_LIMIT =
+            java.util.regex.Pattern.compile("^(\\d+-)?(\\d{1,2}):([0-5]\\d):([0-5]\\d)$");
+
+    /** Plafond : 168 h (7 jours). */
+    private static final long MAX_TIME_LIMIT_SECONDS = 168 * 3600L;
+
+    /** Valide la limite demandée ou retourne la limite par défaut. */
+    private String resolveTimeLimit(String requested) {
+        if (requested == null || requested.isBlank()) {
+            return properties.timeLimit();
+        }
+        String value = requested.trim();
+        if (!TIME_LIMIT.matcher(value).matches()) {
+            throw new IllegalArgumentException("Limite de temps invalide : " + requested
+                    + " (format Slurm HH:MM:SS ou D-HH:MM:SS attendu)");
+        }
+        if (timeLimitSeconds(value) > MAX_TIME_LIMIT_SECONDS) {
+            throw new IllegalArgumentException("Limite de temps au-delà du plafond (168 h) : " + requested);
+        }
+        return value;
+    }
+
+    static long timeLimitSeconds(String value) {
+        String[] dayPart = value.split("-", 2);
+        long days = 0;
+        String time = value;
+        if (dayPart.length == 2) {
+            days = Long.parseLong(dayPart[0]);
+            time = dayPart[1];
+        }
+        String[] parts = time.split(":");
+        return days * 86400 + Long.parseLong(parts[0]) * 3600
+                + Long.parseLong(parts[1]) * 60 + Long.parseLong(parts[2]);
+    }
+
+    private static String sha256(Path file) throws IOException {
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[64 * 1024];
+            try (InputStream in = Files.newInputStream(file)) {
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    digest.update(buffer, 0, read);
+                }
+            }
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest.digest()) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException("SHA-256 indisponible", e);
+        }
     }
 
     /** Script de génération du profil rainbow (Rust) — conventions à qualifier. */
@@ -245,7 +369,7 @@ public class OrchestrationService {
 
     // ------------------------------------------------------------- simulation
 
-    private StepResult simulateGenerate(CampaignRequest request) throws IOException {
+    private StepResult simulateGenerate(CampaignRequest request, String timeLimit) throws IOException {
         Path root = campaignsRoot();
         Files.createDirectories(root);
         long number = nextCampaignNumber(root);
@@ -291,7 +415,7 @@ public class OrchestrationService {
                 true);
     }
 
-    private StepResult simulateRainbowGenerate(CampaignRequest request) throws IOException {
+    private StepResult simulateRainbowGenerate(CampaignRequest request, String timeLimit) throws IOException {
         Path root = campaignsRoot();
         Files.createDirectories(root);
         long number = nextCampaignNumber(root);
@@ -397,7 +521,7 @@ public class OrchestrationService {
         return Path.of(dir, name).toString();
     }
 
-    private Map<String, String> slurmEnv() {
+    private Map<String, String> slurmEnv(String timeLimit) {
         Map<String, String> env = new HashMap<>(System.getenv());
         env.put("MIRAGE_ROOT", campaignsRoot().toString());
         if (!scriptsDir().isBlank()) {
@@ -407,7 +531,7 @@ public class OrchestrationService {
             env.put("MIRAGE_BIN_DIR", binDir());
         }
         env.put("MIRAGE_MEMORY_LIMIT_MIB", String.valueOf(properties.memoryLimitMib()));
-        env.put("MIRAGE_TIME_LIMIT", properties.timeLimit());
+        env.put("MIRAGE_TIME_LIMIT", timeLimit);
         env.put("MIRAGE_PARTITION", partition());
         env.put("MIRAGE_SLURM_MEM", properties.slurmMem());
         env.put("MIRAGE_MAX_WORKERS", String.valueOf(properties.maxWorkers()));

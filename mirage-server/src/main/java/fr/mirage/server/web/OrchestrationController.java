@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -56,8 +57,9 @@ public class OrchestrationController {
     public OrchestrationService.StepResult sort(@PathVariable String campaignId,
                                                 @RequestBody(required = false) Map<String, Object> body) {
         Integer threads = integer(body, "threads");
+        String timeLimit = string(body, "timeLimit");
         try {
-            return orchestration.sort(campaignId, threads);
+            return orchestration.sort(campaignId, threads, timeLimit);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (IOException e) {
@@ -73,13 +75,35 @@ public class OrchestrationController {
                                                  @RequestBody(required = false) Map<String, Object> body) {
         String corpus = body == null ? null : String.valueOf(body.getOrDefault("corpusPath", ""));
         Integer threads = integer(body, "threads");
+        String timeLimit = string(body, "timeLimit");
         try {
-            return orchestration.crack(campaignId, corpus, threads);
+            return orchestration.crack(campaignId, corpus, threads, timeLimit);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (IOException e) {
             org.slf4j.LoggerFactory.getLogger(OrchestrationController.class)
                     .warn("Crackage refusé : {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        }
+    }
+
+    /** Nettoyage des sorties du crackage (resoumission propre). */
+    @PostMapping("/{campaignId}/clean")
+    public Map<String, Object> clean(@PathVariable String campaignId) {
+        try {
+            List<String> deleted = orchestration.clean(campaignId);
+            Map<String, Object> view = new LinkedHashMap<>();
+            view.put("campaignId", campaignId);
+            view.put("deleted", deleted);
+            view.put("message", deleted.isEmpty()
+                    ? "Rien à nettoyer (aucune sortie de crackage)"
+                    : deleted.size() + " fichier(s) supprimé(s)");
+            return view;
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (IOException e) {
+            org.slf4j.LoggerFactory.getLogger(OrchestrationController.class)
+                    .warn("Nettoyage impossible : {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         }
     }
@@ -108,5 +132,13 @@ public class OrchestrationController {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private static String string(Map<String, Object> body, String key) {
+        if (body == null || body.get(key) == null) {
+            return null;
+        }
+        String value = String.valueOf(body.get(key)).trim();
+        return value.isBlank() ? null : value;
     }
 }

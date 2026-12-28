@@ -74,18 +74,23 @@ public class MainFrame extends JFrame {
             }
 
             @Override
-            public void sort(String campaignId, int threads) {
-                MainFrame.this.orchestrateStep(campaignId, "sort", threads);
+            public void sort(String campaignId, int threads, String timeLimit) {
+                MainFrame.this.orchestrateStep(campaignId, "sort", threads, timeLimit);
             }
 
             @Override
-            public void crack(String campaignId, String corpus, int threads) {
-                MainFrame.this.crackCampaign(campaignId, corpus, threads);
+            public void crack(String campaignId, String corpus, int threads, String timeLimit) {
+                MainFrame.this.crackCampaign(campaignId, corpus, threads, timeLimit);
             }
 
             @Override
             public void report(String campaignId) {
-                MainFrame.this.orchestrateStep(campaignId, "report", 0);
+                MainFrame.this.orchestrateStep(campaignId, "report", 0, null);
+            }
+
+            @Override
+            public void clean(String campaignId) {
+                MainFrame.this.cleanCampaign(campaignId);
             }
         });
         refreshOrchestrationStatus();
@@ -437,6 +442,7 @@ public class MainFrame extends JFrame {
             body.put("chainsPerWorker", params.chainsPerWorker());
             body.put("threads", params.threads());
             body.put("workers", params.workers());
+            body.put("timeLimit", params.timeLimit());
 
             JsonNode result = api.orchestrationGenerate(body);
             String campaignId = result.path("campaignId").asText();
@@ -454,7 +460,7 @@ public class MainFrame extends JFrame {
     }
 
     /** Soumet le tri ou le rapport d'une campagne pilotée. */
-    private void orchestrateStep(String campaignId, String step, int threads) {
+    private void orchestrateStep(String campaignId, String step, int threads, String timeLimit) {
         if (campaignId == null || campaignId.isBlank()) {
             JOptionPane.showMessageDialog(this,
                     "Créez ou sélectionnez d'abord une campagne (étape 1. GÉNÉRER).",
@@ -466,6 +472,9 @@ public class MainFrame extends JFrame {
             var body = new com.fasterxml.jackson.databind.node.ObjectNode(
                     com.fasterxml.jackson.databind.node.JsonNodeFactory.instance);
             body.put("threads", threads);
+            if (timeLimit != null) {
+                body.put("timeLimit", timeLimit);
+            }
             JsonNode result = api.orchestrationStep(id, step, body);
             Long jobId = result.path("jobId").isNull() ? null : result.path("jobId").asLong();
             String message = result.path("message").asText();
@@ -477,7 +486,7 @@ public class MainFrame extends JFrame {
     }
 
     /** Soumet le crackage avec le corpus saisi. */
-    private void crackCampaign(String campaignId, String corpus, int threads) {
+    private void crackCampaign(String campaignId, String corpus, int threads, String timeLimit) {
         if (campaignId == null || campaignId.isBlank()) {
             JOptionPane.showMessageDialog(this,
                     "Créez ou sélectionnez d'abord une campagne (étape 1. GÉNÉRER).",
@@ -490,6 +499,7 @@ public class MainFrame extends JFrame {
                     com.fasterxml.jackson.databind.node.JsonNodeFactory.instance);
             body.put("corpusPath", corpus);
             body.put("threads", threads);
+            body.put("timeLimit", timeLimit);
             JsonNode result = api.orchestrationStep(id, "crack", body);
             Long jobId = result.path("jobId").isNull() ? null : result.path("jobId").asLong();
             String message = result.path("message").asText();
@@ -497,6 +507,35 @@ public class MainFrame extends JFrame {
             onEdt(() -> orchestrationPanel.showStepResult("crack", jobId, message));
             refreshSlurm();
             return "crack : " + message;
+        });
+    }
+
+    /** Nettoie les sorties du crackage (avec confirmation). */
+    private void cleanCampaign(String campaignId) {
+        if (campaignId == null || campaignId.isBlank()) {
+            JOptionPane.showMessageDialog(this,
+                    "Créez ou sélectionnez d'abord une campagne (étape 1. GÉNÉRER).",
+                    "Pilotage", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        int choice = JOptionPane.showConfirmDialog(this,
+                "Supprimer toutes les sorties du crackage de " + campaignId + " ?\n\n"
+                        + "results.csv, checkpoint (results.csv.state), rcrack.log et metrics.json\n"
+                        + "des workers seront supprimés pour resoumettre proprement.\n"
+                        + "Les tables, métadonnées et autres données sont conservées.",
+                "Nettoyer le crackage", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+        String id = campaignId;
+        runBackground("Nettoyage du crackage", () -> {
+            var body = new com.fasterxml.jackson.databind.node.ObjectNode(
+                    com.fasterxml.jackson.databind.node.JsonNodeFactory.instance);
+            JsonNode result = api.orchestrationStep(id, "clean", body);
+            int deleted = result.path("deleted").size();
+            String message = result.path("message").asText();
+            console.log("clean : " + message);
+            return "clean : " + deleted + " fichier(s) supprimé(s)";
         });
     }
 

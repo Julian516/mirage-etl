@@ -69,7 +69,9 @@ srun --kill-on-bad-exit=1 bash -c '
         ln -sfn "$MIRAGE_JOB_DIR/crack/worker-$RANK/metrics.prom" "$LINK"
     fi
 
-    "$MIRAGE_BIN_DIR/rcrack" "${ARGS[@]}" > "crack/worker-$RANK/rcrack.log" 2>&1
+    # stdbuf -oL : sortie ligne par ligne, non bufferisée — rcrack.log garde la
+    # trace même si Slurm tue le job (TIME LIMIT) avant la fin.
+    stdbuf -oL "$MIRAGE_BIN_DIR/rcrack" "${ARGS[@]}" > "crack/worker-$RANK/rcrack.log" 2>&1
     echo "worker-$RANK ($(hostname)): cassage terminé"
     [[ -z "$LINK" ]] || echo "métriques: $LINK"
 '
