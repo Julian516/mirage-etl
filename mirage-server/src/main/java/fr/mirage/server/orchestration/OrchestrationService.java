@@ -212,11 +212,17 @@ public class OrchestrationService {
                             + "(submit-report.sh → check-campaign.py + merge-crack.py)", true);
         }
         requireRcng(dir, "rapport");
-        String output = run(List.of(script("submit-report.sh"), dir.toString()), slurmEnv(),
-                Math.max(properties.timeoutSeconds(), 120));
-        String status = lineValue(output, "Statut   :");
+        // Un rapport aboutissant à INVALID est un RÉSULTAT MÉTIER, pas une
+        // erreur de transport : on récupère le code de sortie au lieu de
+        // lever une exception (le statut est écrit dans les fichiers).
+        CommandResult result = runAllowFailure(
+                List.of(script("submit-report.sh"), dir.toString()),
+                slurmEnv(), Math.max(properties.timeoutSeconds(), 120));
+        String status = lineValue(result.output(), "Statut   :");
         return new StepResult(campaignId, null,
-                "Rapport terminé" + (status != null ? " : " + status : ""), false);
+                "Rapport terminé" + (status != null ? " : " + status : "")
+                        + (result.exitCode() != 0 ? " (check-campaign.py exit " + result.exitCode() + ")" : ""),
+                false);
     }
 
     /** Script de génération du profil rainbow (Rust) — conventions à qualifier. */
@@ -441,6 +447,38 @@ public class OrchestrationService {
             throw new IOException(command.get(0) + " a échoué (code " + process.exitValue() + ") : " + output.strip());
         }
         return output;
+    }
+
+    private record CommandResult(String output, int exitCode) {
+    }
+
+    /** Exécute une commande en tolérant un code de sortie non nul (résultat métier, ex. rapport INVALID). */
+    private CommandResult runAllowFailure(List<String> command, Map<String, String> env, long timeoutSeconds)
+            throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
+        builder.environment().putAll(env);
+        Process process;
+        try {
+            process = builder.start();
+        } catch (IOException e) {
+            throw new IOException("commande introuvable : " + command.get(0));
+        }
+        byte[] buffer;
+        try {
+            boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                throw new IOException("délai dépassé (" + timeoutSeconds + " s) : " + command.get(0));
+            }
+            try (var in = process.getInputStream()) {
+                buffer = in.readAllBytes();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            process.destroyForcibly();
+            throw new IOException("interrompu : " + command.get(0));
+        }
+        return new CommandResult(new String(buffer, StandardCharsets.UTF_8), process.exitValue());
     }
 
     private static String lineValue(String output, String prefix) {

@@ -40,10 +40,11 @@ RUN JAVA_BIN="$(command -v java || echo "${JAVA_HOME:-}/bin/java")" \
     && printf '#!/bin/sh\nexec "/usr/lib/jvm/temurin-21/bin/java" -XX:MaxRAMPercentage=75 -jar /app/app.jar\n' > /usr/local/bin/mirage-entry \
     && chmod 755 /usr/local/bin/mirage-entry
 
-# Client Slurm pour le suivi squeue/sacct, python3 (les scripts du cluster
-# l'utilisent pour metadata.json et le calcul d'espace) et flock :
+# Client Slurm pour le suivi squeue/sacct, python3 (scripts du cluster),
+# libargon2-1 (rtsort/rcrack y sont liés dynamiquement : sans elle, les
+# vérifications natives du rapport échouent en 127) et flock :
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends slurm-client python3 \
+    && apt-get install -y --no-install-recommends slurm-client python3 libargon2-1 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 mirage
 

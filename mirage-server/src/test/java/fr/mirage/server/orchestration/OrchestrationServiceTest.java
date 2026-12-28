@@ -160,6 +160,34 @@ class OrchestrationServiceTest {
     }
 
     @Test
+    void rapportInvalidEstUnResultatMetierPasUneErreur(@TempDir Path tempDir) throws Exception {
+        // mode slurm + script factice qui rend INVALID (exit 1), comme
+        // check-campaign.py quand des vérifications natives échouent
+        Path scripts = tempDir.resolve("scripts");
+        Files.createDirectories(scripts);
+        Path reportScript = scripts.resolve("submit-report.sh");
+        Files.writeString(reportScript,
+                "#!/bin/sh\necho 'Statut   : INVALID (check-campaign.py exit 1)'\nexit 1\n");
+        reportScript.toFile().setExecutable(true);
+
+        Path campaigns = tempDir.resolve("results").resolve("campaigns");
+        Path dir = campaigns.resolve("job-9_test");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("metadata.json"),
+                "{\"start_chain_rule\":\"rank * chains_per_worker\",\"algorithm\":\"sha256\"}");
+
+        CampaignScanService scanService = new CampaignScanService(new MirageProperties(
+                tempDir.resolve("results"), tempDir.resolve("ws"), MirageProperties.Etl.DEFAULTS));
+        OrchestrationProperties properties = new OrchestrationProperties(
+                "slurm", "", scripts.toString(), "", 5120, "00:30:00", "compute", "6G", 7, 4, 0, 5, 60, "");
+        OrchestrationService service = new OrchestrationService(scanService, properties);
+
+        OrchestrationService.StepResult result = service.report("job-9_test");
+        assertTrue(result.message().contains("INVALID"), result.message());
+        assertTrue(result.message().contains("exit 1"), result.message());
+    }
+
+    @Test
     void numeroteLesCampagnesSansCollision(@TempDir Path root) throws Exception {
         assertEquals(1, OrchestrationService.nextCampaignNumber(root));
         Files.createDirectory(root.resolve("job-3_sha256_L16_M20000000_20261213T125824Z"));

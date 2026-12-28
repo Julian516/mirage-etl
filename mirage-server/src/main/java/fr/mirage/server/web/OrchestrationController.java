@@ -61,6 +61,8 @@ public class OrchestrationController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (IOException e) {
+            org.slf4j.LoggerFactory.getLogger(OrchestrationController.class)
+                    .warn("Tri refusé : {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         }
     }
@@ -76,11 +78,14 @@ public class OrchestrationController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (IOException e) {
+            org.slf4j.LoggerFactory.getLogger(OrchestrationController.class)
+                    .warn("Crackage refusé : {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         }
     }
 
-    /** Exécute le rapport (finalisation). */
+    /** Exécute le rapport (finalisation). Le statut INVALID est un résultat
+     * métier : la réponse reste 200, le statut est dans le message. */
     @PostMapping("/{campaignId}/report")
     public OrchestrationService.StepResult report(@PathVariable String campaignId) {
         try {
@@ -88,6 +93,8 @@ public class OrchestrationController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (IOException e) {
+            org.slf4j.LoggerFactory.getLogger(OrchestrationController.class)
+                    .warn("Rapport impossible : {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         }
     }
