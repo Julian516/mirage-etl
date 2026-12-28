@@ -94,8 +94,9 @@ public class AnalysesPanel extends JPanel {
                 efficiency.path("falseAlarmsPerRow").asDouble()));
         addStat("Durée totale du crackage", Units.humanDuration(efficiency.path("wallSeconds").asDouble()));
         addStat("Mémoire vive maximale (crackage)", bytesNode(efficiency.path("peakRssBytes")));
+        double memoryTimeProduct = efficiency.path("memoryTimeProductPerRow").asDouble();
         addStat("Produit temps × mémoire par ligne",
-                Units.humanBytes(efficiency.path("memoryTimeProductPerRow").asDouble()) + "·s/ligne");
+                Double.isNaN(memoryTimeProduct) ? "—" : Units.humanBytes(memoryTimeProduct) + "·s/ligne");
 
         JsonNode space = stats.path("effectiveSpace").path("summary");
         if (space.path("n").asInt() > 0) {

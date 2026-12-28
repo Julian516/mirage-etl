@@ -40,10 +40,14 @@ class UnitsTest {
         // sans unité : nombre groupé, pas de notation scientifique
         assertEquals("36.2673", Units.formatValue(36.26726, ""));
         assertEquals("3.626.726".replace('.', ','), Units.formatValue(3626726.0, ""));
-        // valeurs absentes
+        // valeurs absentes (ex. crackage interrompu : temps par ligne NaN)
         assertEquals("—", Units.formatValue(Double.NaN, "s"));
         assertEquals("—", Units.formatValue(null, "s"));
         assertEquals("—", Units.formatValue("NaN", "s"));
+        assertEquals("—", Units.humanBytes(Double.NaN));
+        assertEquals("—", Units.humanBytes(Double.POSITIVE_INFINITY));
+        assertEquals("—", Units.humanDuration(Double.NaN));
+        assertEquals("—", Units.humanDuration(Double.POSITIVE_INFINITY));
     }
 
     @Test

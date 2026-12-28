@@ -55,6 +55,9 @@ public final class Units {
 
     /** Durée lisible : µs, ms, s, min ou h selon l'ordre de grandeur. */
     public static String humanDuration(double seconds) {
+        if (Double.isNaN(seconds) || Double.isInfinite(seconds)) {
+            return "—";
+        }
         if (seconds < 0.000001) {
             return String.format(Locale.ROOT, "%.0f ns", seconds * 1e9);
         }
@@ -78,6 +81,9 @@ public final class Units {
 
     /** Taille lisible : octets, Kio, Mio, Gio, Tio. */
     public static String humanBytes(double bytes) {
+        if (Double.isNaN(bytes) || Double.isInfinite(bytes) || bytes < 0) {
+            return "—";
+        }
         if (bytes < 1024) {
             return String.format(Locale.ROOT, "%.0f o", bytes);
         }
