@@ -174,6 +174,8 @@ public class MainFrame extends JFrame {
         if (pilotageDialog == null) {
             pilotageDialog = new PilotageDialog(this, orchestrationPanel);
         }
+        // la fenêtre hérite de la campagne sélectionnée dans la fenêtre principale
+        orchestrationPanel.setCampaign(currentCampaign);
         pilotageDialog.setVisible(true);
     }
 
@@ -297,6 +299,9 @@ public class MainFrame extends JFrame {
         currentCampaign = campaignId;
         statusBar.setCampaign(campaignId);
         setTitle("MIRAGE Desktop — " + campaignId);
+        // la fenêtre de pilotage adopte IMMÉDIATEMENT la sélection de la
+        // fenêtre principale (nettoyage, tri, crackage… sans recréer)
+        orchestrationPanel.setCampaign(campaignId);
         runBackground("Lecture de la campagne " + campaignId, () -> {
             JsonNode scan = api.campaign(campaignId);
             JsonNode results = api.results(campaignId);
@@ -463,7 +468,10 @@ public class MainFrame extends JFrame {
     private void orchestrateStep(String campaignId, String step, int threads, String timeLimit) {
         if (campaignId == null || campaignId.isBlank()) {
             JOptionPane.showMessageDialog(this,
-                    "Créez ou sélectionnez d'abord une campagne (étape 1. GÉNÉRER).",
+                    "Aucune campagne associée à la fenêtre de pilotage.\n\n"
+                            + "Sélectionnez une campagne dans la fenêtre principale\n"
+                            + "(Campagne → Sélectionner par Job ID…) — elle sera adoptée\n"
+                            + "automatiquement — ou créez-en une (étape 1. GÉNÉRER).",
                     "Pilotage", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -489,7 +497,7 @@ public class MainFrame extends JFrame {
     private void crackCampaign(String campaignId, String corpus, int threads, String timeLimit) {
         if (campaignId == null || campaignId.isBlank()) {
             JOptionPane.showMessageDialog(this,
-                    "Créez ou sélectionnez d'abord une campagne (étape 1. GÉNÉRER).",
+                    "Aucune campagne associée à la fenêtre de pilotage. Sélectionnez-en une dans la fenêtre principale (elle sera adoptée automatiquement) ou créez-en une (étape 1. GÉNÉRER).",
                     "Pilotage", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -514,7 +522,7 @@ public class MainFrame extends JFrame {
     private void cleanCampaign(String campaignId) {
         if (campaignId == null || campaignId.isBlank()) {
             JOptionPane.showMessageDialog(this,
-                    "Créez ou sélectionnez d'abord une campagne (étape 1. GÉNÉRER).",
+                    "Aucune campagne associée à la fenêtre de pilotage. Sélectionnez-en une dans la fenêtre principale (elle sera adoptée automatiquement) ou créez-en une (étape 1. GÉNÉRER).",
                     "Pilotage", JOptionPane.WARNING_MESSAGE);
             return;
         }
